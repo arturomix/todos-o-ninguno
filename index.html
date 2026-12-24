@@ -1,0 +1,2296 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Todos o ninguno</title>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600&family=Noto+Color+Emoji&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <style>
+    :root {
+      --bg: #eef7fc;
+      --tx: #1c2a4a;
+      --card: rgba(255, 255, 255, 0.78);
+      --border: rgba(28, 42, 74, 0.22);
+      color-scheme: light;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme=light]) {
+        --bg: #141b30;
+        --tx: #eef2ff;
+        --card: rgba(28, 38, 68, 0.78);
+        --border: rgba(238, 242, 255, 0.25);
+        color-scheme: dark;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
+      background: var(--bg);
+      color: var(--tx);
+      font: 16px/1.5 Fredoka, system-ui, -apple-system, sans-serif;
+      text-align: center;
+      overflow-x: hidden;
+    }
+
+    body.in-game {
+      overflow: hidden;
+      padding: 0;
+    }
+
+    main {
+      width: 100%;
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 12px;
+    }
+
+    body.in-game main {
+      max-width: none;
+      padding: 0;
+      margin: 0;
+    }
+
+    #game-screen {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding:
+        calc(6px + env(safe-area-inset-top, 0px))
+        calc(6px + env(safe-area-inset-right, 0px))
+        calc(96px + env(safe-area-inset-bottom, 0px))
+        calc(6px + env(safe-area-inset-left, 0px));
+      background: var(--bg);
+      overflow: hidden;
+      z-index: 5;
+    }
+
+    @media (orientation: landscape) and (max-height: 520px) {
+      #game-screen {
+        padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+      }
+    }
+
+    h1 {
+      margin: 4px 0;
+      font-weight: 600;
+      font-size: clamp(1.6rem, 4vw, 2.2rem);
+    }
+
+    .subtitle {
+      margin: 0 auto 8px;
+      max-width: 74ch;
+      font-size: 0.98rem;
+    }
+
+    #s {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    select {
+      font: inherit;
+      padding: 6px 10px;
+      border-radius: 10px;
+      border: 2px solid var(--border);
+      background: var(--card);
+      color: var(--tx);
+      cursor: pointer;
+    }
+
+    .canvas-wrap {
+      position: relative;
+      width: 100%;
+      flex: 1 1 auto;
+      min-height: 0;
+      max-width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.16);
+      border: 2px solid var(--border);
+      background: #4fc3ff;
+    }
+
+    canvas#c {
+      width: 100%;
+      height: 100%;
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+
+    .hud-top-center {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .hud-menu-btn,
+    .hud-reset-btn {
+      height: 44px;
+      padding: 0 14px;
+      border-radius: 14px;
+      border: 2px solid rgba(17, 17, 17, 0.35);
+      background: rgba(255, 255, 255, 0.9);
+      color: #1c2a4a;
+      font: inherit;
+      font-size: 0.95rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+      box-shadow: 0 4px 0 rgba(0, 0, 0, 0.25), 0 6px 14px rgba(0, 0, 0, 0.15);
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+    }
+
+    .hud-menu-btn {
+      width: 44px;
+      padding: 0;
+      font-size: 1.25rem;
+    }
+
+    .hud-menu-btn:active,
+    .hud-reset-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.25);
+    }
+
+    .gameover-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 12;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: rgba(20, 27, 48, 0.45);
+      backdrop-filter: blur(2px);
+      padding: 16px;
+      gap: 12px;
+    }
+
+    .gameover-card {
+      background: var(--card);
+      color: var(--tx);
+      border: 2px solid var(--border);
+      border-radius: 18px;
+      padding: 18px 24px;
+      box-shadow: 0 14px 30px rgba(0, 0, 0, 0.28);
+      max-width: 92%;
+    }
+
+    .gameover-card h3 {
+      margin: 0 0 6px;
+      font-size: 1.45rem;
+      color: #d91b35;
+    }
+
+    .gameover-card p {
+      margin: 0 0 14px;
+      font-size: 0.96rem;
+    }
+
+    #t {
+      position: fixed;
+      inset: 0;
+      z-index: 25;
+      pointer-events: none;
+      margin: 0;
+      padding: 0;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .touch-dpad {
+      position: fixed;
+      left: calc(16px + env(safe-area-inset-left, 0px));
+      bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      pointer-events: auto;
+    }
+
+    .touch-jump {
+      position: fixed;
+      right: calc(16px + env(safe-area-inset-right, 0px));
+      bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+      display: flex;
+      align-items: center;
+      pointer-events: auto;
+    }
+
+    #t button {
+      width: 64px;
+      height: 64px;
+      padding: 0;
+      border-radius: 18px;
+      border: 3px solid rgba(17, 17, 17, 0.35);
+      box-shadow: 0 5px 0 rgba(0, 0, 0, 0.25), 0 8px 18px rgba(0, 0, 0, 0.2);
+      font-size: 1.5rem;
+      font-weight: 600;
+      opacity: 0.92;
+      transition: transform 0.08s ease, box-shadow 0.08s ease, opacity 0.08s ease;
+      touch-action: none;
+      cursor: pointer;
+      pointer-events: auto;
+    }
+
+    #t button.jump-btn {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      font-size: 1.65rem;
+    }
+
+    #t button:active {
+      transform: translateY(3px) scale(0.96);
+      box-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+      opacity: 1;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    button.action-btn {
+      font: inherit;
+      font-weight: 600;
+      padding: 9px 18px;
+      border-radius: 12px;
+      border: 2px solid var(--tx);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(0, 0, 0, 0.08));
+      color: var(--tx);
+      cursor: pointer;
+      box-shadow: 0 4px 0 rgba(0, 0, 0, 0.2);
+      transition: transform 0.08s ease;
+    }
+
+    button.action-btn:active {
+      transform: translateY(2px);
+    }
+
+    button.action-btn:disabled,
+    select:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    #status-msg {
+      flex: 0 0 auto;
+      min-height: 1.3em;
+      margin-top: 6px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      opacity: 0.92;
+      padding: 0 8px;
+      text-align: center;
+    }
+
+    @media (orientation: landscape) and (max-height: 520px) {
+      #status-msg {
+        display: none;
+      }
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    #menu-screen {
+      background: var(--card);
+      border: 2px solid var(--border);
+      border-radius: 20px;
+      padding: 20px 18px 24px;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.14);
+      margin-top: 8px;
+    }
+
+    .menu-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+      margin: 16px 0;
+      text-align: left;
+    }
+
+    @media (min-width: 640px) {
+      .menu-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    .menu-card {
+      background: rgba(255, 255, 255, 0.35);
+      border: 2px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme=light]) .menu-card {
+        background: rgba(20, 27, 48, 0.55);
+      }
+    }
+
+    .menu-card h2 {
+      margin: 0 0 8px;
+      font-size: 1.05rem;
+      font-weight: 600;
+    }
+
+    .profile-name-input {
+      width: 100%;
+      font: inherit;
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 2px solid var(--border);
+      background: var(--card);
+      color: var(--tx);
+      margin-bottom: 10px;
+    }
+
+    .host-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 6px 0 8px;
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+
+    .host-note {
+      font-size: 0.84rem;
+      opacity: 0.8;
+      margin: 4px 0 8px;
+    }
+
+    .lobby-slots {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .lobby-slot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 2px solid var(--border);
+      background: var(--card);
+      font-size: 0.92rem;
+      font-weight: 600;
+    }
+
+    .slot-badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      background: #2ecc40;
+      color: #111;
+    }
+
+    .start-btn {
+      font-size: 1.15rem !important;
+      padding: 12px 28px !important;
+      background: linear-gradient(180deg, #43e97b, #2ecc40) !important;
+      color: #111 !important;
+      border-color: #1c2a4a !important;
+    }
+
+    .char-picker {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .player-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .player-row-title {
+      font-size: 0.85rem;
+      font-weight: 600;
+      opacity: 0.9;
+    }
+
+    .char-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+
+    .char-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 4px 2px;
+      border-radius: 10px;
+      border: 2px solid var(--border);
+      background: var(--card);
+      color: var(--tx);
+      cursor: pointer;
+      font: inherit;
+      font-size: 0.72rem;
+      font-weight: 600;
+      transition: transform 0.08s ease, border-color 0.12s ease, background 0.12s ease;
+    }
+
+    .char-card:hover {
+      transform: translateY(-2px);
+    }
+
+    .char-card.selected {
+      border-color: #2ecc40;
+      background: rgba(46, 204, 64, 0.22);
+      box-shadow: 0 0 0 2px rgba(46, 204, 64, 0.35);
+    }
+
+    .char-card canvas {
+      width: 44px;
+      height: 44px;
+      display: block;
+    }
+
+    .map-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .map-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 5px;
+      border-radius: 12px;
+      border: 2px solid var(--border);
+      background: var(--card);
+      color: var(--tx);
+      cursor: pointer;
+      font: inherit;
+      font-size: 0.8rem;
+      font-weight: 600;
+      transition: transform 0.08s ease, border-color 0.12s ease;
+    }
+
+    .map-card:hover {
+      transform: translateY(-2px);
+    }
+
+    .map-card.selected {
+      border-color: #2ecc40;
+      box-shadow: 0 0 0 2px rgba(46, 204, 64, 0.35);
+    }
+
+    .map-card canvas {
+      width: 100%;
+      height: auto;
+      aspect-ratio: 16 / 9;
+      border-radius: 8px;
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .lobby-slot canvas {
+      width: 30px;
+      height: 30px;
+      vertical-align: middle;
+      margin-right: 4px;
+    }
+
+    .net-box {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 10px;
+      border-radius: 12px;
+      border: 2px dashed var(--border);
+      background: rgba(46, 204, 64, 0.08);
+      margin: 8px 0 10px;
+    }
+
+    .net-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .room-code-badge {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      padding: 5px 12px;
+      border-radius: 10px;
+      background: #1c2a4a;
+      color: #43e97b;
+      user-select: all;
+    }
+
+    .code-input {
+      width: 110px;
+      font: inherit;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      text-align: center;
+      padding: 6px 8px;
+      border-radius: 10px;
+      border: 2px solid var(--border);
+      background: var(--card);
+      color: var(--tx);
+    }
+
+    .net-status {
+      font-size: 0.82rem;
+      font-weight: 600;
+      opacity: 0.9;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <!-- MENÚ INICIAL -->
+    <section id="menu-screen" aria-label="Menú principal">
+      <h1>Todos o ninguno</h1>
+      <p class="subtitle">
+        Elijan su personaje, el mapa y esperen en la sala antes de empezar.
+      </p>
+
+      <div class="menu-grid">
+        <div class="menu-card">
+          <h2>Tu perfil y bandera</h2>
+          <label for="player-name" class="player-row-title" style="display:block;margin-bottom:4px;">Tu nombre</label>
+          <input id="player-name" class="profile-name-input" type="text" maxlength="16" placeholder="Escribe tu nombre..." value="Jugador 1">
+          <div id="char-picker" class="char-picker" aria-label="Selector visual de tu personaje"></div>
+          <div class="host-row">
+            <span>Rol en la sala</span>
+            <button id="host-toggle" class="action-btn" type="button" style="padding:4px 10px;font-size:0.82rem;">Eres el host</button>
+          </div>
+          <div id="s" aria-label="Selector de bandera"></div>
+          <div id="flag-guest-note" class="host-note hidden">Solo el host puede elegir la bandera de la partida.</div>
+        </div>
+
+        <div class="menu-card">
+          <h2>Mapa</h2>
+          <div id="map-picker" class="map-grid" aria-label="Selector visual de mapas"></div>
+
+          <h2 style="margin-top:10px;">Sala de espera</h2>
+          <div class="net-box" aria-label="Multijugador por código">
+            <div class="net-row">
+              <button id="create-room-btn" class="action-btn" type="button" style="padding:6px 12px;font-size:0.88rem;">Crear sala</button>
+              <input id="join-code-input" class="code-input" type="text" maxlength="6" placeholder="CÓDIGO" aria-label="Código de sala">
+              <button id="join-room-btn" class="action-btn" type="button" style="padding:6px 12px;font-size:0.88rem;">Unirse</button>
+              <button id="leave-room-btn" class="action-btn hidden" type="button" style="padding:6px 10px;font-size:0.85rem;">Salir</button>
+            </div>
+            <div id="room-code-wrap" class="net-row hidden">
+              <span style="font-size:0.86rem;font-weight:600;">Código:</span>
+              <span id="room-code-display" class="room-code-badge">----</span>
+              <button id="copy-code-btn" class="action-btn" type="button" style="padding:5px 10px;font-size:0.82rem;">Copiar</button>
+            </div>
+            <div id="net-status" class="net-status">Modo local. Crea una sala o únete con un código para jugar online.</div>
+          </div>
+
+          <div class="actions" style="justify-content:flex-start;margin-bottom:6px;align-items:center;gap:8px;">
+            <label for="player-count-select" class="player-row-title" style="margin:0;">Jugadores:</label>
+            <select id="player-count-select" aria-label="Cantidad de jugadores">
+              <option value="2" selected>2 jugadores</option>
+              <option value="3">3 jugadores</option>
+              <option value="4">4 jugadores</option>
+              <option value="5">5 jugadores</option>
+              <option value="6">6 jugadores</option>
+              <option value="7">7 jugadores</option>
+              <option value="8">8 jugadores</option>
+            </select>
+            <button id="n" class="action-btn" type="button" style="padding:6px 12px;font-size:0.9rem;">Jugar con 3</button>
+          </div>
+          <div id="lobby-slots" class="lobby-slots"></div>
+        </div>
+      </div>
+
+      <button id="start-btn" class="action-btn start-btn" type="button">¡Empezar partida!</button>
+    </section>
+
+    <!-- PANTALLA DE JUEGO -->
+    <section id="game-screen" class="hidden" aria-label="Pantalla de juego">
+      <div class="canvas-wrap">
+        <canvas id="c" width="800" height="470"></canvas>
+
+        <!-- Controles superiores en HUD -->
+        <div class="hud-top-center">
+          <button id="menu-btn" class="hud-menu-btn" type="button" aria-label="Volver al menú" title="Menú">☰</button>
+          <button id="hud-reset-btn" class="hud-reset-btn" type="button" aria-label="Reiniciar nivel" title="Reiniciar nivel">↻ Reiniciar</button>
+        </div>
+
+        <!-- Superposición rápida cuando se acaban las vidas o se gana -->
+        <div id="gameover-overlay" class="gameover-overlay hidden" role="dialog" aria-live="polite">
+          <div class="gameover-card">
+            <h3 id="overlay-title">¡Sin caídas! Fin del juego</h3>
+            <p id="overlay-desc">Se acabaron las 3 caídas. Puedes reiniciar el nivel o volver al menú.</p>
+            <div class="actions">
+              <button id="overlay-reset-btn" class="action-btn start-btn" type="button" style="font-size:1rem !important;padding:9px 20px !important;">Reiniciar nivel</button>
+              <button id="overlay-menu-btn" class="action-btn" type="button">Menú</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="status-msg" aria-live="polite">
+        Controles: J1 (A/D/W o botones táctiles) · J2 (Flechas) · J3 (J/L/I) · J4 (F/H/T)
+      </div>
+
+      <div id="t" aria-label="Controles táctiles"></div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const canvas = document.getElementById('c');
+      const x = canvas.getContext('2d');
+      const menuScreen = document.getElementById('menu-screen');
+      const gameScreen = document.getElementById('game-screen');
+      const charPicker = document.getElementById('char-picker');
+      const mapPicker = document.getElementById('map-picker');
+      const lobbySlots = document.getElementById('lobby-slots');
+      const btnStart = document.getElementById('start-btn');
+      const btnMenu = document.getElementById('menu-btn');
+      const btnHudReset = document.getElementById('hud-reset-btn');
+      const gameoverOverlay = document.getElementById('gameover-overlay');
+      const overlayTitle = document.getElementById('overlay-title');
+      const overlayDesc = document.getElementById('overlay-desc');
+      const btnOverlayReset = document.getElementById('overlay-reset-btn');
+      const btnOverlayMenu = document.getElementById('overlay-menu-btn');
+      const btnN = document.getElementById('n');
+      const playerCountSelect = document.getElementById('player-count-select');
+      const playerNameInput = document.getElementById('player-name');
+      const hostToggleBtn = document.getElementById('host-toggle');
+      const flagContainer = document.getElementById('s');
+      const flagGuestNote = document.getElementById('flag-guest-note');
+      const statusMsg = document.getElementById('status-msg');
+      const createRoomBtn = document.getElementById('create-room-btn');
+      const joinCodeInput = document.getElementById('join-code-input');
+      const joinRoomBtn = document.getElementById('join-room-btn');
+      const leaveRoomBtn = document.getElementById('leave-room-btn');
+      const roomCodeWrap = document.getElementById('room-code-wrap');
+      const roomCodeDisplay = document.getElementById('room-code-display');
+      const copyCodeBtn = document.getElementById('copy-code-btn');
+      const netStatus = document.getElementById('net-status');
+
+      const DEFAULT_STATUS = 'Controles: J1 (A/D/W o botones táctiles) · J2 (Flechas) · J3 (J/L/I) · J4 (F/H/T)';
+
+      const MAX_PLAYERS = 8;
+      let netMode = false;
+      let peer = null;
+      let roomCode = '';
+      let hostConn = null;
+      let guestConns = [];
+      let peerSlots = []; // [{ id, name, skin, input: { l, r, u } }]
+      let mySlotIndex = 0;
+      let remoteTick = 0;
+      let lastSentInput = '';
+      let inMenu = true;
+      let isHost = true;
+      let playerName = 'Jugador 1';
+      let flagSelect = null;
+
+      const VIEW_W = 800;
+      const VIEW_H = 470;
+      const MAX_FOOD = 5;
+      const MAX_TRIES = 3;
+
+      const LEVELS = [
+        {
+          worldW: 1920,
+          worldH: 980,
+          spawn: [70, 740],
+          goalX: 1790,
+          goalY: 280,
+          p: [
+            [0, 760, 460, 220],
+            [510, 700, 170, 280],
+            [730, 620, 210, 360],
+            [990, 560, 320, 420],
+            [1250, 360, 60, 200],
+            [1020, 480, 150, 24],
+            [820, 410, 170, 24],
+            [620, 340, 170, 24],
+            [840, 280, 220, 24],
+            [1130, 300, 220, 24],
+            [1410, 340, 160, 24],
+            [1620, 280, 300, 280]
+          ],
+          m: [
+            [1110, 410, 80, 20, 0, 50, 0.025],
+            [1440, 260, 85, 20, 45, 0, 0.022]
+          ],
+          k: [
+            [1080, 560],
+            [920, 280],
+            [1470, 340]
+          ],
+          s: [
+            [1280, 315, 0, 35, 0.04, 18],
+            [745, 300, 40, 0, 0.035, 17],
+            [1340, 245, 0, 45, 0.042, 18]
+          ]
+        },
+        {
+          worldW: 2040,
+          worldH: 1060,
+          spawn: [65, 840],
+          goalX: 1890,
+          goalY: 260,
+          p: [
+            [0, 860, 480, 200],
+            [470, 790, 260, 270],
+            [760, 710, 240, 350],
+            [1030, 650, 190, 410],
+            [1170, 450, 50, 200],
+            [860, 580, 190, 24],
+            [620, 500, 200, 24],
+            [380, 430, 190, 24],
+            [200, 360, 150, 24],
+            [420, 310, 210, 24],
+            [710, 280, 210, 24],
+            [1000, 320, 220, 24],
+            [1290, 300, 200, 24],
+            [1560, 260, 160, 24],
+            [1760, 260, 280, 280]
+          ],
+          m: [
+            [750, 635, 80, 20, 0, 40, 0.024],
+            [520, 360, 85, 20, 55, 0, 0.02],
+            [1440, 215, 85, 20, 0, 40, 0.028]
+          ],
+          k: [
+            [690, 500],
+            [500, 310],
+            [1100, 320]
+          ],
+          s: [
+            [1195, 410, 0, 35, 0.045, 17],
+            [810, 450, 50, 0, 0.038, 18],
+            [930, 225, 0, 45, 0.042, 18],
+            [1640, 205, 45, 0, 0.045, 17]
+          ]
+        },
+        {
+          worldW: 2120,
+          worldH: 1120,
+          spawn: [65, 900],
+          goalX: 1960,
+          goalY: 220,
+          p: [
+            [0, 920, 460, 200],
+            [450, 850, 240, 270],
+            [720, 780, 260, 340],
+            [1010, 700, 280, 420],
+            [1230, 520, 50, 180],
+            [920, 620, 160, 24],
+            [680, 550, 190, 24],
+            [450, 480, 180, 24],
+            [410, 300, 45, 180],
+            [540, 400, 180, 24],
+            [780, 350, 200, 24],
+            [1040, 300, 220, 24],
+            [1320, 260, 200, 24],
+            [1580, 290, 160, 24],
+            [1810, 220, 310, 300]
+          ],
+          m: [
+            [1080, 540, 85, 20, 0, 50, 0.026],
+            [650, 450, 80, 20, 40, 0, 0.022],
+            [1470, 210, 85, 20, 50, 0, 0.028],
+            [1730, 250, 75, 20, 0, 45, 0.025]
+          ],
+          k: [
+            [1110, 700],
+            [740, 550],
+            [860, 350],
+            [1390, 260]
+          ],
+          s: [
+            [1255, 485, 0, 35, 0.05, 18],
+            [620, 500, 0, 45, 0.045, 17],
+            [990, 240, 45, 0, 0.048, 18],
+            [1660, 220, 0, 50, 0.052, 18]
+          ]
+        },
+        {
+          worldW: 2180,
+          worldH: 1160,
+          spawn: [65, 940],
+          goalX: 2020,
+          goalY: 220,
+          p: [
+            [0, 960, 460, 200],
+            [450, 890, 220, 270],
+            [690, 820, 240, 340],
+            [950, 750, 220, 410],
+            [1190, 680, 240, 480],
+            [1380, 470, 50, 210],
+            [1060, 600, 190, 24],
+            [800, 540, 200, 24],
+            [540, 480, 200, 24],
+            [290, 410, 190, 24],
+            [240, 230, 50, 180],
+            [380, 340, 180, 24],
+            [620, 290, 190, 24],
+            [880, 250, 200, 24],
+            [1140, 300, 190, 24],
+            [1390, 260, 190, 24],
+            [1640, 220, 170, 24],
+            [1870, 220, 310, 320]
+          ],
+          m: [
+            [1210, 530, 80, 20, 0, 55, 0.028],
+            [470, 430, 85, 20, 45, 0, 0.025],
+            [1020, 220, 85, 20, 45, 0, 0.028],
+            [1530, 210, 80, 20, 0, 45, 0.03],
+            [1790, 220, 75, 20, 0, 40, 0.032]
+          ],
+          k: [
+            [1260, 680],
+            [880, 540],
+            [680, 290],
+            [1210, 300],
+            [1700, 220]
+          ],
+          s: [
+            [1405, 425, 0, 40, 0.052, 18],
+            [690, 430, 50, 0, 0.048, 17],
+            [970, 195, 0, 45, 0.05, 18],
+            [1465, 205, 45, 0, 0.054, 18],
+            [1825, 165, 0, 45, 0.055, 17]
+          ]
+        }
+      ];
+
+      let T = 0;
+      let camX = 0;
+      let camY = 0;
+      const mPos = ([px, py, w, h, ax, ay, v], t) => [
+        px + ax * Math.sin(t * v),
+        py + ay * Math.sin(t * v),
+        w,
+        h
+      ];
+      const plats = () => LEVELS[lv].p.concat(LEVELS[lv].m.map(m => mPos(m, T)));
+      const saws = () => LEVELS[lv].s.map(([a, b, ax, ay, v, r]) => [a + ax * Math.sin(T * v), b + ay * Math.sin(T * v), r]);
+      const hit = a =>
+        LEVELS[lv].k.some(([sx, sy]) => a.x + 12 > sx && a.x - 12 < sx + 27 && a.y + 17 > sy - 22 && a.y - 12 < sy + 4) ||
+        saws().some(([u, v, r]) => Math.hypot(a.x - u, a.y - v) < r + 13);
+
+      const C = [
+        ['#ff9f1c', 'KeyA', 'KeyD', 'KeyW'],
+        ['#2ecc40', 'ArrowLeft', 'ArrowRight', 'ArrowUp'],
+        ['#fafafa', 'KeyJ', 'KeyL', 'KeyI'],
+        ['#38bdf8', 'KeyF', 'KeyH', 'KeyT'],
+        ['#f472b6', 'Numpad1', 'Numpad3', 'Numpad5'],
+        ['#a78bfa', 'KeyZ', 'KeyC', 'KeyX'],
+        ['#fb7185', 'KeyB', 'KeyM', 'KeyN'],
+        ['#34d399', 'BracketLeft', 'Quote', 'KeyP']
+      ];
+
+      const A = [
+        ['Gato', '#ff9f1c', '#ff9f1c', 'pico'],
+        ['Rana', '#35d04a', '#35d04a', 'redonda'],
+        ['Panda', '#f4f4f8', '#26262e', 'redonda'],
+        ['Conejo', '#ffb3d1', '#ffb3d1', 'larga'],
+        ['Zorro', '#ff5a2a', '#7a2a14', 'pico'],
+        ['Pingüino', '#34508f', '#34508f', 'no'],
+        ['Oso', '#b97a45', '#b97a45', 'redonda'],
+        ['Unicornio', '#c9a7ff', '#ffe04d', 'cuerno']
+      ];
+
+      let n = 2;
+      let lv = 0;
+      let p = [];
+      let k = {};
+      let fail = 0;
+      let tries = 0;
+      let gameOver = false;
+      let won = false;
+      let R = [];
+      let food = [];
+      let sk = [0, 1, 2, 3, 4, 5, 6, 7];
+      let syncState = { locked: false, dir: 0, ratio: 1 };
+
+      const off = document.createElement('canvas');
+      off.width = 84;
+      off.height = 64;
+      let flagReady = false;
+
+      function computeTargetCam() {
+        const L = LEVELS[lv];
+        if (!p.length) return [0, Math.max(0, L.worldH - VIEW_H)];
+        const avgX = p.reduce((acc, a) => acc + a.x, 0) / p.length;
+        const avgY = p.reduce((acc, a) => acc + a.y, 0) / p.length;
+        const maxCamX = Math.max(0, L.worldW - VIEW_W);
+        const maxCamY = Math.max(0, L.worldH - VIEW_H);
+        const tx = Math.max(0, Math.min(maxCamX, avgX - VIEW_W * 0.45));
+        const ty = Math.max(0, Math.min(maxCamY, avgY - VIEW_H * 0.56));
+        return [tx, ty];
+      }
+
+      function hideOverlay() {
+        gameoverOverlay.classList.add('hidden');
+      }
+
+      function showOverlay(title, desc, isWin) {
+        overlayTitle.textContent = title;
+        overlayTitle.style.color = isWin ? '#1f7a38' : '#d91b35';
+        overlayDesc.textContent = desc;
+        gameoverOverlay.classList.remove('hidden');
+      }
+
+      function reset() {
+        const L = LEVELS[lv];
+        fail = 0;
+        R = [];
+        food = L.p.flatMap(([px, py, w, h]) => {
+          if (w < 120 || h < 20) return [];
+          const r = [];
+          for (let u = px + 65; u < px + w - 45; u += 155) {
+            if (Math.abs(u - L.spawn[0]) < 80 && Math.abs(py - L.spawn[1]) < 40) continue;
+            if (Math.abs(u - L.goalX) < 60 && Math.abs(py - L.goalY) < 40) continue;
+            if (!L.k.some(([qx, qy]) => Math.abs(qy - py) < 25 && u > qx - 24 && u < qx + 50)) {
+              r.push([u, py - 11]);
+            }
+          }
+          return r;
+        });
+        const spacing = n > 4 ? 36 : 44;
+        p = Array.from({ length: n }, (_, i) => ({
+          x: Math.max(24, L.spawn[0] + i * spacing),
+          y: L.spawn[1] - 17,
+          vx: 0,
+          vy: 0,
+          g: true,
+          f: 0
+        }));
+        syncState = { locked: false, dir: 0, ratio: 1 };
+        [camX, camY] = computeTargetCam();
+      }
+
+      function goToMenu() {
+        inMenu = true;
+        document.body.classList.remove('in-game');
+        gameScreen.classList.add('hidden');
+        menuScreen.classList.remove('hidden');
+        hideOverlay();
+      }
+
+      addEventListener('keydown', e => {
+        k[e.code] = 1;
+        if (e.code.startsWith('Arrow')) e.preventDefault();
+      });
+      addEventListener('keyup', e => {
+        k[e.code] = 0;
+      });
+      addEventListener('blur', () => {
+        k = {};
+      });
+
+      const MAP_META = [
+        { name: 'Nivel 1 · Pradera', colors: ['#4fc3ff', '#fff1a8', '#7ddc6f', '#3fbf8f', '#a85c32', '#4ee04e'] },
+        { name: 'Nivel 2 · Atardecer', colors: ['#ff8fb1', '#ffd36e', '#c77dff', '#8f5be8', '#7b3f8c', '#ff5fa2'] },
+        { name: 'Nivel 3 · Costa', colors: ['#38e1d0', '#d8b4ff', '#4d9dff', '#3566d6', '#1f5f8b', '#ffe23d'] },
+        { name: 'Nivel 4 · Volcán', colors: ['#ff7a45', '#ffe066', '#ff4f87', '#c2338a', '#5a2d82', '#2ee6a6'] }
+      ];
+
+      function drawAnimalThumb(cvs, skinIdx, size = 44) {
+        const ctx = cvs.getContext('2d');
+        const [nom, c, o, t] = A[skinIdx % A.length];
+        ctx.clearRect(0, 0, size, size);
+        ctx.save();
+        const sc = size / 68;
+        ctx.translate(size / 2, size * 0.68);
+        ctx.scale(sc, sc);
+        const d = (cx, cy, r, col) => {
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.fill();
+        };
+        if (t === 'pico' || t === 'cuerno') {
+          ctx.fillStyle = t === 'pico' ? o : c;
+          ctx.beginPath();
+          for (const s of [-1, 1]) {
+            ctx.moveTo(s * 17, -12);
+            ctx.lineTo(s * 14, -33);
+            ctx.lineTo(s * 3, -22);
+          }
+          ctx.fill();
+        }
+        if (t === 'cuerno') {
+          ctx.fillStyle = o;
+          ctx.beginPath();
+          ctx.moveTo(-5, -22);
+          ctx.lineTo(0, -43);
+          ctx.lineTo(5, -22);
+          ctx.fill();
+        }
+        for (const s of [-1, 1]) {
+          if (t === 'redonda') d(s * 13, -21, 8, o);
+          if (t === 'larga') {
+            d(s * 8, -27, 6, o);
+            d(s * 9, -37, 6, o);
+          }
+        }
+        d(0, 7, 11, c);
+        d(0, -8, 18, c);
+        if (nom === 'Panda') {
+          d(-7, -11, 6, o);
+          d(7, -11, 6, o);
+        }
+        d(0, -1, 8, '#fff6ea');
+        for (const s of [-7, 7]) {
+          d(s, -11, 5, '#fff');
+          d(s, -10, 3.3, '#1a1a2a');
+          d(s - 1, -12, 1.3, '#fff');
+        }
+        if (nom === 'Pingüino') d(0, -3, 4, '#ffaa1d');
+        else d(0, -4, 2, '#5a2a2a');
+        d(0, 2, 1.8, '#8a2b3f');
+        ctx.restore();
+      }
+
+      function drawMapThumb(cvs, idx) {
+        const ctx = cvs.getContext('2d');
+        const w = cvs.width;
+        const h = cvs.height;
+        const [c1, c2, h1, h2, tierra, pasto] = MAP_META[idx].colors;
+        const sky = ctx.createLinearGradient(0, 0, 0, h);
+        sky.addColorStop(0, c1);
+        sky.addColorStop(1, c2);
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#fff04d';
+        ctx.beginPath();
+        ctx.arc(w * 0.82, h * 0.24, 10, 0, Math.PI * 2);
+        ctx.fill();
+        for (let i = 0; i < 4; i++) {
+          ctx.fillStyle = i % 2 ? h1 : h2;
+          ctx.beginPath();
+          ctx.arc(i * 48, h * 0.96, 36, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = tierra;
+        ctx.fillRect(0, h * 0.72, 46, h * 0.28);
+        ctx.fillRect(62, h * 0.72, 48, h * 0.28);
+        ctx.fillRect(126, h * 0.72, 40, h * 0.28);
+        ctx.fillStyle = pasto;
+        ctx.fillRect(0, h * 0.68, 46, 6);
+        ctx.fillRect(62, h * 0.68, 48, 6);
+        ctx.fillRect(126, h * 0.68, 40, 6);
+        ctx.fillStyle = '#1c2a4a';
+        ctx.fillRect(146, h * 0.42, 2, h * 0.26);
+        ctx.fillStyle = '#ff3b6b';
+        ctx.fillRect(132, h * 0.43, 14, 9);
+      }
+
+      function buildCharPicker() {
+        charPicker.innerHTML = '';
+        const row = document.createElement('div');
+        row.className = 'player-row';
+        const title = document.createElement('div');
+        title.className = 'player-row-title';
+        title.textContent = 'Elige tu personaje';
+        row.appendChild(title);
+
+        const grid = document.createElement('div');
+        grid.className = 'char-grid';
+        A.forEach(([nom], j) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'char-card' + (sk[0] === j ? ' selected' : '');
+          const cvs = document.createElement('canvas');
+          cvs.width = 44;
+          cvs.height = 44;
+          drawAnimalThumb(cvs, j, 44);
+          const lbl = document.createElement('span');
+          lbl.textContent = nom;
+          btn.append(cvs, lbl);
+          btn.onclick = () => {
+            sk[0] = j;
+            syncTouchSlots();
+            grid.querySelectorAll('.char-card').forEach((c, idx) => {
+              c.classList.toggle('selected', idx === j);
+            });
+            if (netMode && !isHost && hostConn && hostConn.open) {
+              hostConn.send({ type: 'profile', name: (playerName || 'Invitado').trim() || 'Invitado', skin: j });
+            } else if (netMode && isHost) {
+              broadcastLobby();
+            }
+            updateLobby();
+            btn.blur();
+          };
+          grid.appendChild(btn);
+        });
+        row.appendChild(grid);
+        charPicker.appendChild(row);
+      }
+
+      function buildMapPicker() {
+        mapPicker.innerHTML = '';
+        MAP_META.forEach((m, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'map-card' + (lv === idx ? ' selected' : '');
+          const cvs = document.createElement('canvas');
+          cvs.width = 160;
+          cvs.height = 90;
+          drawMapThumb(cvs, idx);
+          const lbl = document.createElement('span');
+          lbl.textContent = m.name;
+          btn.append(cvs, lbl);
+          btn.onclick = () => {
+            if (netMode && !isHost) return;
+            lv = idx;
+            mapPicker.querySelectorAll('.map-card').forEach((c, i) => {
+              c.classList.toggle('selected', i === idx);
+            });
+            reset();
+            if (netMode && isHost) broadcastLobby();
+            btn.blur();
+          };
+          mapPicker.appendChild(btn);
+        });
+      }
+
+      function updateLobby() {
+        lobbySlots.innerHTML = '';
+        if (netMode && peerSlots.length) {
+          peerSlots.forEach((slotData, i) => {
+            const [nom] = A[slotData.skin % A.length];
+            const slot = document.createElement('div');
+            slot.className = 'lobby-slot';
+            const left = document.createElement('span');
+            left.style.display = 'flex';
+            left.style.alignItems = 'center';
+            const thumb = document.createElement('canvas');
+            thumb.width = 30;
+            thumb.height = 30;
+            drawAnimalThumb(thumb, slotData.skin, 30);
+            left.append(thumb, `${slotData.name} (${nom})`);
+            const badge = document.createElement('span');
+            badge.className = 'slot-badge';
+            badge.textContent = i === 0 ? 'Host · Listo' : (i === mySlotIndex ? 'Tú · Listo' : 'Conectado');
+            slot.append(left, badge);
+            lobbySlots.appendChild(slot);
+          });
+          return;
+        }
+        const cleanName = (playerName || 'Tú').trim() || 'Tú';
+        for (let i = 0; i < n; i++) {
+          const [nom] = A[sk[i] % A.length];
+          const slot = document.createElement('div');
+          slot.className = 'lobby-slot';
+          const left = document.createElement('span');
+          left.style.display = 'flex';
+          left.style.alignItems = 'center';
+          const thumb = document.createElement('canvas');
+          thumb.width = 30;
+          thumb.height = 30;
+          drawAnimalThumb(thumb, sk[i], 30);
+          const label = i === 0
+            ? `${cleanName} (${nom})`
+            : `Jugador ${i + 1} (${nom})`;
+          left.append(thumb, label);
+          const badge = document.createElement('span');
+          badge.className = 'slot-badge';
+          badge.textContent = i === 0 ? (isHost ? 'Host · Listo' : 'Tú · Listo') : 'En sala';
+          slot.append(left, badge);
+          lobbySlots.appendChild(slot);
+        }
+      }
+
+      function syncHostFlagPermission() {
+        hostToggleBtn.textContent = isHost ? 'Eres el host' : 'Invitado';
+        if (flagSelect) {
+          flagSelect.disabled = !isHost;
+          flagSelect.classList.toggle('hidden', !isHost);
+        }
+        flagGuestNote.classList.toggle('hidden', isHost);
+      }
+
+      function setPlayerCount(nextCount) {
+        n = Math.max(2, Math.min(MAX_PLAYERS, Number(nextCount) || 2));
+        if (playerCountSelect) {
+          playerCountSelect.value = String(n);
+          playerCountSelect.disabled = netMode;
+        }
+        btnN.disabled = netMode;
+        btnN.textContent = netMode
+          ? `Sala (${n}/${MAX_PLAYERS})`
+          : (n >= MAX_PLAYERS ? 'Máx. 8' : `Jugar con ${n + 1}`);
+        syncTouchSlots();
+        updateLobby();
+        reset();
+      }
+
+      playerCountSelect.addEventListener('change', () => {
+        if (netMode) return;
+        setPlayerCount(playerCountSelect.value);
+        playerCountSelect.blur();
+      });
+
+      btnN.onclick = () => {
+        if (netMode) return;
+        setPlayerCount(n >= MAX_PLAYERS ? 2 : n + 1);
+        btnN.blur();
+      };
+
+      playerNameInput.addEventListener('input', () => {
+        playerName = playerNameInput.value;
+        if (netMode && isHost) {
+          if (peerSlots[0]) peerSlots[0].name = (playerName || 'Host').trim() || 'Host';
+          broadcastLobby();
+        } else if (netMode && !isHost && hostConn && hostConn.open) {
+          hostConn.send({ type: 'profile', name: (playerName || 'Invitado').trim() || 'Invitado', skin: sk[0] });
+        }
+        updateLobby();
+      });
+
+      hostToggleBtn.addEventListener('click', () => {
+        if (netMode) return;
+        isHost = !isHost;
+        syncHostFlagPermission();
+        updateLobby();
+        hostToggleBtn.blur();
+      });
+
+      // ---- MULTIJUGADOR P2P POR CÓDIGO (PeerJS) ----
+      const PEER_PREFIX = 'ton-sala-';
+      function genCode() {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let out = '';
+        for (let i = 0; i < 4; i++) out += chars[Math.floor(Math.random() * chars.length)];
+        return out;
+      }
+
+      function setNetUI(active, codeText, msg) {
+        netMode = active;
+        createRoomBtn.disabled = active;
+        joinRoomBtn.disabled = active;
+        joinCodeInput.disabled = active;
+        hostToggleBtn.disabled = active;
+        leaveRoomBtn.classList.toggle('hidden', !active);
+        roomCodeWrap.classList.toggle('hidden', !active || !codeText);
+        if (codeText) roomCodeDisplay.textContent = codeText;
+        netStatus.textContent = msg;
+        btnStart.disabled = active && !isHost;
+        btnStart.textContent = active && !isHost ? 'Esperando al host...' : '¡Empezar partida!';
+      }
+
+      function broadcast(msg) {
+        guestConns.forEach(c => {
+          if (c && c.open) c.send(msg);
+        });
+      }
+
+      function broadcastLobby() {
+        if (!netMode || !isHost) return;
+        peerSlots[0] = {
+          id: 'host',
+          name: (playerName || 'Host').trim() || 'Host',
+          skin: sk[0],
+          input: { l: 0, r: 0, u: 0 }
+        };
+        n = Math.max(2, Math.min(MAX_PLAYERS, peerSlots.length));
+        peerSlots.forEach((s, i) => { sk[i] = s.skin; });
+        const payload = {
+          type: 'lobby',
+          lv,
+          flag: flagSelect ? flagSelect.value : 'ES',
+          slots: peerSlots.map(s => ({ id: s.id, name: s.name, skin: s.skin }))
+        };
+        broadcast(payload);
+        setPlayerCount(peerSlots.length);
+      }
+
+      function leaveRoom(msg = 'Saliste de la sala. Modo local activo.') {
+        try { if (peer) peer.destroy(); } catch (e) {}
+        peer = null;
+        hostConn = null;
+        guestConns = [];
+        peerSlots = [];
+        mySlotIndex = 0;
+        roomCode = '';
+        isHost = true;
+        setNetUI(false, '', msg);
+        syncHostFlagPermission();
+        setPlayerCount(2);
+      }
+
+      createRoomBtn.addEventListener('click', () => {
+        if (typeof Peer === 'undefined') {
+          netStatus.textContent = 'No se pudo cargar PeerJS. Revisa tu conexión a internet.';
+          return;
+        }
+        isHost = true;
+        roomCode = genCode();
+        setNetUI(true, roomCode, 'Creando sala...');
+        syncHostFlagPermission();
+        try {
+          peer = new Peer(PEER_PREFIX + roomCode);
+        } catch (err) {
+          leaveRoom('El multijugador online está bloqueado en esta vista previa. Abre el archivo HTML directamente en tu navegador para jugar con amigos.');
+          return;
+        }
+        peer.on('open', () => {
+          peerSlots = [{
+            id: 'host',
+            name: (playerName || 'Host').trim() || 'Host',
+            skin: sk[0],
+            input: { l: 0, r: 0, u: 0 }
+          }];
+          mySlotIndex = 0;
+          setNetUI(true, roomCode, `Sala lista. Comparte el código ${roomCode} con tus amigos.`);
+          updateLobby();
+        });
+        peer.on('connection', conn => {
+          if (peerSlots.length >= MAX_PLAYERS) {
+            conn.on('open', () => {
+              conn.send({ type: 'full' });
+              conn.close();
+            });
+            return;
+          }
+          guestConns.push(conn);
+          conn.on('open', () => {
+            peerSlots.push({
+              id: conn.peer,
+              name: `Jugador ${peerSlots.length + 1}`,
+              skin: peerSlots.length % A.length,
+              input: { l: 0, r: 0, u: 0 }
+            });
+            broadcastLobby();
+            if (!inMenu) {
+              conn.send({ type: 'start', lv, flag: flagSelect ? flagSelect.value : 'ES' });
+            }
+          });
+          conn.on('data', data => {
+            const slot = peerSlots.find(s => s.id === conn.peer);
+            if (!slot || !data) return;
+            if (data.type === 'profile') {
+              if (data.name) slot.name = String(data.name).slice(0, 16);
+              if (typeof data.skin === 'number') slot.skin = data.skin % A.length;
+              broadcastLobby();
+            } else if (data.type === 'input') {
+              slot.input = { l: data.l ? 1 : 0, r: data.r ? 1 : 0, u: data.u ? 1 : 0 };
+            } else if (data.type === 'reset') {
+              restartLevel();
+            }
+          });
+          conn.on('close', () => {
+            guestConns = guestConns.filter(c => c !== conn);
+            peerSlots = peerSlots.filter(s => s.id !== conn.peer);
+            broadcastLobby();
+          });
+        });
+        peer.on('error', err => {
+          leaveRoom('Error de conexión al crear la sala (' + (err.type || 'red') + ').');
+        });
+      });
+
+      joinRoomBtn.addEventListener('click', () => {
+        const code = (joinCodeInput.value || '').trim().toUpperCase();
+        if (!code) {
+          netStatus.textContent = 'Escribe el código de la sala primero.';
+          return;
+        }
+        if (typeof Peer === 'undefined') {
+          netStatus.textContent = 'No se pudo cargar PeerJS. Revisa tu conexión a internet.';
+          return;
+        }
+        isHost = false;
+        roomCode = code;
+        setNetUI(true, code, `Conectando a la sala ${code}...`);
+        syncHostFlagPermission();
+        try {
+          peer = new Peer();
+        } catch (err) {
+          leaveRoom('El multijugador online está bloqueado en esta vista previa. Abre el archivo HTML directamente en tu navegador para jugar con amigos.');
+          return;
+        }
+        peer.on('open', () => {
+          const conn = peer.connect(PEER_PREFIX + code, { reliable: true });
+          hostConn = conn;
+          conn.on('open', () => {
+            setNetUI(true, code, `Conectado a la sala ${code}. Esperando al host.`);
+            conn.send({
+              type: 'profile',
+              name: (playerName || 'Invitado').trim() || 'Invitado',
+              skin: sk[0]
+            });
+          });
+          conn.on('data', data => {
+            if (!data) return;
+            if (data.type === 'full') {
+              leaveRoom('La sala está llena (máx. 8 jugadores).');
+            } else if (data.type === 'lobby') {
+              lv = data.lv;
+              mapPicker.querySelectorAll('.map-card').forEach((c, i) => c.classList.toggle('selected', i === lv));
+              if (flagSelect && data.flag && flagSelect.value !== data.flag) {
+                flagSelect.value = data.flag;
+                flagSelect.dispatchEvent(new Event('change'));
+              }
+              peerSlots = data.slots.map(s => ({ ...s, input: { l: 0, r: 0, u: 0 } }));
+              mySlotIndex = Math.max(0, peerSlots.findIndex(s => s.id === peer.id));
+              n = peerSlots.length;
+              peerSlots.forEach((s, i) => { sk[i] = s.skin; });
+              syncTouchSlots();
+              updateLobby();
+            } else if (data.type === 'start') {
+              lv = data.lv;
+              inMenu = false;
+              document.body.classList.add('in-game');
+              menuScreen.classList.add('hidden');
+              gameScreen.classList.remove('hidden');
+              hideOverlay();
+              statusMsg.textContent = `Sala ${roomCode} · Eres el Jugador ${mySlotIndex + 1}`;
+            } else if (data.type === 'state') {
+              lv = data.lv;
+              T = data.T;
+              p = data.p;
+              food = data.food;
+              fail = data.fail;
+              tries = data.tries;
+              gameOver = data.gameOver;
+              won = data.won;
+              syncState = data.syncState;
+              camX = data.camX;
+              camY = data.camY;
+              if (gameOver) {
+                showOverlay('¡Sin caídas! Fin del juego', 'Se acabaron las 3 caídas. Pulsa "Reiniciar nivel".', false);
+              } else if (won) {
+                showOverlay('¡Lo lograron juntos!', 'Superaron los 4 niveles de Todos o ninguno.', true);
+              } else {
+                hideOverlay();
+              }
+            }
+          });
+          conn.on('close', () => leaveRoom('Se cerró la conexión con el host.'));
+        });
+        peer.on('error', err => {
+          leaveRoom('No se encontró la sala ' + code + ' (' + (err.type || 'red') + ').');
+        });
+      });
+
+      leaveRoomBtn.addEventListener('click', () => leaveRoom());
+
+      copyCodeBtn.addEventListener('click', () => {
+        const tmp = document.createElement('textarea');
+        tmp.value = roomCode;
+        document.body.appendChild(tmp);
+        tmp.select();
+        document.execCommand('copy');
+        document.body.removeChild(tmp);
+        copyCodeBtn.textContent = '¡Copiado!';
+        setTimeout(() => { copyCodeBtn.textContent = 'Copiar'; }, 1200);
+      });
+
+      btnStart.onclick = () => {
+        if (netMode && !isHost) return;
+        inMenu = false;
+        document.body.classList.add('in-game');
+        menuScreen.classList.add('hidden');
+        gameScreen.classList.remove('hidden');
+        btnStart.blur();
+        restartLevel();
+        if (netMode && isHost) {
+          broadcast({ type: 'start', lv, flag: flagSelect ? flagSelect.value : 'ES' });
+        }
+      };
+
+      function restartLevel() {
+        if (netMode && !isHost) {
+          if (hostConn && hostConn.open) hostConn.send({ type: 'reset' });
+          return;
+        }
+        won = false;
+        gameOver = false;
+        tries = 0;
+        hideOverlay();
+        statusMsg.textContent = DEFAULT_STATUS;
+        reset();
+      }
+
+      btnMenu.onclick = () => {
+        goToMenu();
+        btnMenu.blur();
+      };
+
+      btnHudReset.onclick = () => {
+        restartLevel();
+        btnHudReset.blur();
+      };
+
+      btnOverlayReset.onclick = () => {
+        restartLevel();
+        btnOverlayReset.blur();
+      };
+
+      btnOverlayMenu.onclick = () => {
+        goToMenu();
+        btnOverlayMenu.blur();
+      };
+
+      function solid(a) {
+        const halfW = 15;
+        const halfH = 17;
+        for (const [px, py, pw, ph] of plats()) {
+          if (a.x + halfW > px && a.x - halfW < px + pw && a.y + halfH > py && a.y - halfH < py + ph) {
+            const overlapTop = a.y + halfH - py;
+            const overlapBottom = py + ph - (a.y - halfH);
+            const overlapLeft = a.x + halfW - px;
+            const overlapRight = px + pw - (a.x - halfW);
+            const minOverlap = Math.min(overlapTop, overlapBottom, overlapLeft, overlapRight);
+            if (minOverlap === overlapTop && a.vy >= -0.5) {
+              a.y = py - halfH;
+              if (a.vy > 0) a.vy = 0;
+              a.g = true;
+            } else if (minOverlap === overlapBottom && a.vy < 0) {
+              a.y = py + ph + halfH;
+              a.vy = 0;
+            } else if (minOverlap === overlapLeft) {
+              a.x = px - halfW;
+              if (a.vx > 0) a.vx = 0;
+            } else {
+              a.x = px + pw + halfW;
+              if (a.vx < 0) a.vx = 0;
+            }
+          }
+        }
+      }
+
+      function step() {
+        if (inMenu) return;
+        if (netMode && !isHost) {
+          // El invitado solo envía su entrada al host
+          const [, l, r, u] = C[0];
+          const msg = `${k[l] ? 1 : 0},${k[r] ? 1 : 0},${k[u] ? 1 : 0}`;
+          if (msg !== lastSentInput && hostConn && hostConn.open) {
+            lastSentInput = msg;
+            hostConn.send({ type: 'input', l: k[l] ? 1 : 0, r: k[r] ? 1 : 0, u: k[u] ? 1 : 0 });
+          }
+          return;
+        }
+        if (won || gameOver) return;
+        T++;
+
+        const L = LEVELS[lv];
+        const worldMaxX = L.worldW - 15;
+        const worldMaxY = L.worldH + 90;
+
+        if (!fail) {
+          for (const m of L.m) {
+            const [ox, oy, mw] = mPos(m, T - 1);
+            const [nx, ny] = mPos(m, T);
+            const dx = nx - ox;
+            const dy = ny - oy;
+            p.forEach(a => {
+              if (a.g && Math.abs(a.y + 17 - oy) <= 4 && a.x + 15 > ox && a.x - 15 < ox + mw) {
+                a.x += dx;
+                a.y += dy;
+              }
+            });
+          }
+        }
+
+        const dirs = p.map((_, i) => {
+          if (netMode && isHost && i > 0 && peerSlots[i]) {
+            const inp = peerSlots[i].input;
+            return (inp.r ? 1 : 0) - (inp.l ? 1 : 0);
+          }
+          const [, l, r] = C[i];
+          return (k[r] ? 1 : 0) - (k[l] ? 1 : 0);
+        });
+        const activeDirs = dirs.filter(d => d !== 0);
+        const allSameDir = activeDirs.length === p.length && activeDirs.every(d => d === activeDirs[0]);
+
+        let ropeTaut = false;
+        p.forEach((a, i) => {
+          const [, l, r, u] = C[i];
+          const jumpPressed = (netMode && isHost && i > 0 && peerSlots[i])
+            ? peerSlots[i].input.u
+            : k[u];
+          const d = dirs[i];
+          if (!fail) {
+            const targetVx = d * 3.9 / (1 + a.f * 0.04);
+            a.vx += (targetVx - a.vx) * (a.g ? (d ? 0.25 : 0.18) : 0.07);
+            if (jumpPressed && a.g) a.vy = -11.2 + a.f * 0.08;
+          }
+          a.vy += 0.5;
+          const otherHigher = p.some(q => q !== a && q.g && q.y < a.y - 4);
+          if (!fail && a.f < MAX_FOOD && jumpPressed && !a.g && otherHigher && a.vy > 0) {
+            a.vy = -0.9;
+          }
+          a.x += a.vx;
+          a.y += a.vy;
+          a.g = false;
+          a.x = Math.max(15, Math.min(worldMaxX, a.x));
+          if (!fail) solid(a);
+        });
+
+        for (let it = 0; it < 3; it++) {
+          for (let i = 1; i < p.length; i++) {
+            const a = p[i - 1];
+            const b = p[i];
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const d = Math.hypot(dx, dy);
+            if (d > 150) {
+              ropeTaut = true;
+              const m = (d - 150) / 2;
+              const ux = dx / d;
+              const uy = dy / d;
+              const ha = !a.g && a.y > b.y + 16;
+              const hb = !b.g && b.y > a.y + 16;
+              const aHeavy = a.f >= MAX_FOOD && ha;
+              const bHeavy = b.f >= MAX_FOOD && hb;
+              const w = hb && !ha ? 0.2 : ha && !hb ? 1.8 : 1;
+              const ma = 1 + a.f * 0.45;
+              const mb = 1 + b.f * 0.45;
+              let wa = w / ma;
+              let wb = (2 - w) / mb;
+              const n2 = 2 / (wa + wb);
+              wa *= n2;
+              wb *= n2;
+
+              const pullAy = aHeavy ? Math.max(0, uy) : uy;
+              const pullBy = bHeavy ? Math.min(0, uy) : uy;
+
+              const isRescuePull = (ha && !hb) || (hb && !ha);
+              const syncPush = allSameDir ? 1 : (isRescuePull ? 1 : 0.01);
+              const horizScale = isRescuePull
+                ? ((aHeavy || bHeavy) ? 0.25 : 1)
+                : ((aHeavy || bHeavy) ? 0.01 : syncPush);
+
+              a.x += ux * m * wa * horizScale;
+              a.y += pullAy * m * wa;
+              b.x -= ux * m * wb * horizScale;
+              b.y -= pullBy * m * wb;
+
+              if (!allSameDir && !ha && !hb) {
+                if (a.vx * ux < 0) a.vx *= 0.05;
+                if (b.vx * ux > 0) b.vx *= 0.05;
+              }
+
+              if (aHeavy) a.vy += 0.35;
+              if (bHeavy) b.vy += 0.35;
+
+              if (!it) {
+                if (hb && a.g) a.vx += Math.sign(dx) * 0.7 * (1 + b.f * 0.05);
+                if (ha && b.g) b.vx -= Math.sign(dx) * 0.7 * (1 + a.f * 0.05);
+              }
+              a.vx += ux * m * 0.15 * mb * (isRescuePull ? 1 : syncPush);
+              a.vy += (aHeavy ? Math.max(0, uy) : uy) * m * 0.1 * mb;
+              b.vx -= ux * m * 0.15 * ma * (isRescuePull ? 1 : syncPush);
+              b.vy -= (bHeavy ? Math.min(0, uy) : uy) * m * 0.1 * ma;
+            }
+          }
+        }
+
+        syncState.locked = !fail && ropeTaut;
+        syncState.dir = allSameDir ? activeDirs[0] : 0;
+        syncState.ratio = ropeTaut ? (allSameDir ? 1 : 0.05) : 1;
+
+        const [targetCamX, targetCamY] = computeTargetCam();
+        camX += (targetCamX - camX) * 0.09;
+        camY += (targetCamY - camY) * 0.09;
+
+        if (fail) {
+          if (--fail === 0) {
+            if (tries >= MAX_TRIES) {
+              gameOver = true;
+              statusMsg.textContent = '¡Se acabaron las 3 caídas! Pulsa "Reiniciar nivel" para volver a intentar.';
+              showOverlay(
+                '¡Sin caídas! Fin del juego',
+                'Se acabaron las 3 caídas. Pulsa "Reiniciar nivel" para intentarlo de nuevo.',
+                false
+              );
+            } else {
+              reset();
+            }
+          }
+          return;
+        }
+
+        p.forEach(solid);
+        p.forEach(a => {
+          food = food.filter(([u, v]) => {
+            if (a.f < MAX_FOOD && Math.abs(a.x - u) < 16 && Math.abs(a.y - v) < 22) {
+              a.f = Math.min(MAX_FOOD, a.f + 1);
+              return false;
+            }
+            return true;
+          });
+        });
+
+        if (p.some(a => a.y > worldMaxY || hit(a))) {
+          fail = 60;
+          tries++;
+          p.forEach(a => { a.vy += 4; });
+        } else if (p.every(a => Math.abs(a.x - L.goalX) < 55 && Math.abs(a.y + 17 - L.goalY) < 30 && a.g)) {
+          if (lv < LEVELS.length - 1) {
+            lv++;
+            reset();
+          } else {
+            won = true;
+            statusMsg.textContent = '¡Felicidades! Completaron todos los niveles juntos.';
+            showOverlay(
+              '¡Lo lograron juntos!',
+              'Superaron los 4 niveles de Todos o ninguno.',
+              true
+            );
+          }
+        }
+      }
+
+      function dot(a, b, r, c) {
+        x.fillStyle = c;
+        x.beginPath();
+        x.arc(a, b, r, 0, Math.PI * 2);
+        x.fill();
+      }
+
+      function ball(a, b, r, c) {
+        dot(a, b, r, c);
+        const g = x.createRadialGradient(a - r * 0.4, b - r * 0.45, r * 0.05, a, b, r);
+        g.addColorStop(0, 'rgba(255,255,255,.75)');
+        g.addColorStop(0.4, 'rgba(255,255,255,0)');
+        g.addColorStop(1, 'rgba(0,0,0,.35)');
+        dot(a, b, r, g);
+      }
+
+      function animal(a, [nom, c, o, t]) {
+        const X = a.x;
+        const anda = a.g && Math.abs(a.vx) > 0.4;
+        const f = Math.sin(a.x * 0.22);
+        const Y = a.y - (anda ? Math.abs(f) * 3 : 0);
+
+        const bellyScaleX = 1 + a.f * 0.11;
+        const bellyScaleY = 1 + a.f * 0.03;
+
+        if (a.g) {
+          x.fillStyle = 'rgba(0,0,0,.25)';
+          x.beginPath();
+          x.ellipse(X, a.y + 17, 18 + a.f * 1.1, 5, 0, 0, Math.PI * 2);
+          x.fill();
+        }
+
+        x.save();
+        x.translate(X, Y + 7);
+        x.scale(bellyScaleX, bellyScaleY);
+        ball(0, 0, 11, c);
+        x.restore();
+
+        for (const s of [-1, 1]) {
+          const hipX = X + s * (6 + a.f * 0.7);
+          const px = X + s * (8 + a.f * 0.9) + (anda ? s * Math.cos(a.x * 0.22) * 7 : a.g ? 0 : s * 3);
+          const py = a.y + 15 - (anda ? Math.max(0, s * f) * 8 : a.g ? 0 : -2);
+          x.strokeStyle = c;
+          x.lineWidth = 5;
+          x.beginPath();
+          x.moveTo(hipX, Y + 10);
+          x.lineTo(px, py);
+          x.stroke();
+          ball(px, py, 5.5, o);
+        }
+
+        if (t === 'pico' || t === 'cuerno') {
+          x.fillStyle = t === 'pico' ? o : c;
+          x.beginPath();
+          for (const s of [-1, 1]) {
+            x.moveTo(X + s * 17, Y - 12);
+            x.lineTo(X + s * 14, Y - 33);
+            x.lineTo(X + s * 3, Y - 22);
+          }
+          x.fill();
+        }
+        if (t === 'cuerno') {
+          x.fillStyle = o;
+          x.beginPath();
+          x.moveTo(X - 5, Y - 22);
+          x.lineTo(X, Y - 43);
+          x.lineTo(X + 5, Y - 22);
+          x.fill();
+        }
+        for (const s of [-1, 1]) {
+          if (t === 'redonda') ball(X + s * 13, Y - 21, 8, o);
+          if (t === 'larga') {
+            ball(X + s * 8, Y - 27, 6, o);
+            ball(X + s * 9, Y - 37, 6, o);
+          }
+        }
+        ball(X, Y - 8, 18, c);
+        if (nom === 'Panda') {
+          ball(X - 7, Y - 11, 6, o);
+          ball(X + 7, Y - 11, 6, o);
+        }
+        ball(X, Y - 1, 8, '#fff6ea');
+        for (const s of [-7, 7]) {
+          dot(X + s, Y - 11, 5, '#fff');
+          dot(X + s, Y - 10, 3.3, '#1a1a2a');
+          dot(X + s - 1, Y - 12, 1.3, '#fff');
+        }
+        if (nom === 'Pingüino') ball(X, Y - 3, 4, '#ffaa1d');
+        else dot(X, Y - 4, 2, '#5a2a2a');
+        dot(X, Y + 2, fail ? 4 : 1.8, '#8a2b3f');
+      }
+
+      function cuerda() {
+        const land = plats();
+        for (let i = 1; i < p.length; i++) {
+          const a = p[i - 1];
+          const b = p[i];
+          const N = 16;
+          const q = R[i - 1] || (R[i - 1] = Array.from({ length: N + 1 }, (_, j) => {
+            const u = a.x + (b.x - a.x) * j / N;
+            const v = a.y + 8 + (b.y - a.y) * j / N;
+            return { x: u, y: v, px: u, py: v };
+          }));
+          for (const o of q) {
+            const vx = (o.x - o.px) * 0.96;
+            const vy = (o.y - o.py) * 0.96;
+            o.px = o.x;
+            o.py = o.y;
+            o.x += vx;
+            o.y += vy + 0.45;
+          }
+          for (let it = 0; it < 30; it++) {
+            Object.assign(q[0], { x: a.x, y: a.y + 8 });
+            Object.assign(q[N], { x: b.x, y: b.y + 8 });
+            for (let j = 0; j < N; j++) {
+              const m = q[j];
+              const n2 = q[j + 1];
+              const dx = n2.x - m.x;
+              const dy = n2.y - m.y;
+              const d = Math.hypot(dx, dy) || 1;
+              const f = (d - 150 / N) / d / 2;
+              if (f > 0) {
+                m.x += dx * f;
+                m.y += dy * f;
+                n2.x -= dx * f;
+                n2.y -= dy * f;
+              }
+            }
+            for (const o of q) {
+              for (const [px, py, pw, ph] of land) {
+                if (o.x > px && o.x < px + pw && o.y > py - 2 && o.y < py + ph + 2) {
+                  const dt = o.y - (py - 2);
+                  const db = (py + ph + 2) - o.y;
+                  const dl = o.x - px;
+                  const dr = (px + pw) - o.x;
+                  const mn = Math.min(dt, db, dl, dr);
+                  if (mn === dt) {
+                    o.y = py - 2;
+                    o.px += (o.x - o.px) * 0.25;
+                  } else if (mn === db) {
+                    o.y = py + ph + 2;
+                  } else if (mn === dl) {
+                    o.x = px;
+                  } else {
+                    o.x = px + pw;
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+
+      function draw() {
+        const L = LEVELS[lv];
+        const themes = [
+          ['#4fc3ff', '#fff1a8', '#7ddc6f', '#3fbf8f', '#a85c32', '#4ee04e'],
+          ['#ff8fb1', '#ffd36e', '#c77dff', '#8f5be8', '#7b3f8c', '#ff5fa2'],
+          ['#38e1d0', '#d8b4ff', '#4d9dff', '#3566d6', '#1f5f8b', '#ffe23d'],
+          ['#ff7a45', '#ffe066', '#ff4f87', '#c2338a', '#5a2d82', '#2ee6a6']
+        ];
+        const [c1, c2, h1, h2, tierra, pasto] = themes[lv];
+
+        const sky = x.createLinearGradient(0, 0, 0, VIEW_H);
+        sky.addColorStop(0, c1);
+        sky.addColorStop(1, c2);
+        x.fillStyle = sky;
+        x.fillRect(0, 0, VIEW_W, VIEW_H);
+
+        dot(690 - (camX * 0.04) % 900, 75 - camY * 0.04, 38, '#fff04d');
+        const hillOffsetX = -(camX * 0.22) % 170;
+        const hillOffsetY = 440 + (L.worldH - VIEW_H - camY) * 0.08;
+        for (let i = -1; i < 8; i++) {
+          dot(i * 170 + hillOffsetX, hillOffsetY, 120, Math.abs(i) % 2 ? h1 : h2);
+        }
+        for (const [u, v] of [[120, 90], [380, 60], [560, 130], [840, 85]]) {
+          const q = ((u + T * 0.3 - camX * 0.35) % 1050 + 1050) % 1050 - 80;
+          const qy = ((v - camY * 0.15) % 300 + 300) % 300;
+          dot(q, qy, 20, '#fff');
+          dot(q + 22, qy - 8, 26, '#fff');
+          dot(q + 48, qy, 20, '#fff');
+        }
+
+        ['#ff3b6b', '#ffb000', '#2ecbff', '#9b5cff', '#22d37a'].forEach((c, i) => {
+          for (let j = 0; j < 4; j++) {
+            dot((i * 173 + j * 211 + T * 0.5) % VIEW_W, (j * 83 + i * 41 + T * 0.8) % 270, 3, c);
+          }
+        });
+
+        x.save();
+        x.translate(-camX, -camY);
+
+        for (const [u, v, r] of saws()) {
+          if (u + r + 10 < camX || u - r - 10 > camX + VIEW_W || v + r + 10 < camY || v - r - 10 > camY + VIEW_H) continue;
+          x.fillStyle = '#e01b35';
+          x.strokeStyle = '#1a1a2a';
+          x.lineWidth = 3;
+          x.beginPath();
+          for (let i = 0; i < 20; i++) {
+            const g = i * Math.PI / 10 + T * 0.2;
+            const q = i % 2 ? r : r + 6;
+            x.lineTo(u + Math.cos(g) * q, v + Math.sin(g) * q);
+          }
+          x.closePath();
+          x.fill();
+          x.stroke();
+          dot(u, v, r * 0.55, '#e8edf5');
+          dot(u, v, 5, '#1a1a2a');
+        }
+
+        for (const [px, py, pw, ph] of plats()) {
+          if (px + pw < camX - 20 || px > camX + VIEW_W + 20 || py + ph < camY - 20 || py > camY + VIEW_H + 20) continue;
+          x.fillStyle = tierra;
+          x.fillRect(px, py, pw, ph);
+          const g3 = x.createLinearGradient(px, py, px + pw, py);
+          g3.addColorStop(0, 'rgba(255,255,255,.22)');
+          g3.addColorStop(0.35, 'rgba(0,0,0,0)');
+          g3.addColorStop(1, 'rgba(0,0,0,.38)');
+          x.fillStyle = g3;
+          x.fillRect(px, py, pw, ph);
+          x.fillStyle = pasto;
+          x.fillRect(px, py, pw, Math.min(10, ph));
+          x.fillStyle = 'rgba(0,0,0,.18)';
+          x.fillRect(px, py + Math.min(10, ph), pw, Math.min(4, ph));
+          x.strokeStyle = 'rgba(28, 42, 74, 0.25)';
+          x.lineWidth = 2;
+          x.strokeRect(px, py, pw, ph);
+        }
+
+        food.forEach(([u, v], i) => {
+          if (u < camX - 20 || u > camX + VIEW_W + 20 || v < camY - 20 || v > camY + VIEW_H + 20) return;
+          dot(u, v, 5, i % 2 ? '#e8343f' : '#ffb02e');
+          dot(u - 1.5, v - 1.5, 1.5, '#fff');
+          x.fillStyle = '#2f8f3a';
+          x.fillRect(u, v - 9, 4, 3);
+        });
+
+        for (const [sx, sy] of L.k) {
+          if (sx + 40 < camX || sx - 20 > camX + VIEW_W || sy + 20 < camY || sy - 40 > camY + VIEW_H) continue;
+          x.lineWidth = 2.5;
+          x.strokeStyle = '#1a1a2a';
+          for (let i = 0; i < 3; i++) {
+            const q = sx + i * 9;
+            x.fillStyle = '#f2f5fa';
+            x.beginPath();
+            x.moveTo(q - 1, sy);
+            x.lineTo(q + 4.5, sy - 26);
+            x.lineTo(q + 10, sy);
+            x.closePath();
+            x.fill();
+            x.stroke();
+            x.fillStyle = '#ff1f3d';
+            x.beginPath();
+            x.moveTo(q + 2, sy - 14);
+            x.lineTo(q + 4.5, sy - 26);
+            x.lineTo(q + 7, sy - 14);
+            x.fill();
+          }
+          x.fillStyle = '#1a1a2a';
+          x.fillRect(sx - 3, sy - 2, 33, 6);
+        }
+
+        const gx = L.goalX;
+        const gy = L.goalY;
+        x.fillStyle = '#1c2a4a';
+        x.fillRect(gx, gy - 70, 5, 70);
+        const h = performance.now() / 180;
+        if (flagReady) {
+          for (let i = 0; i < 84; i += 3) {
+            x.drawImage(off, i, 0, 3, 64, gx - 48 + i * 0.6, gy - 70 + Math.sin(h - (84 - i) * 0.09) * (84 - i) * 0.05, 2.2, 38);
+          }
+        } else {
+          x.fillStyle = '#ff3b6b';
+          x.fillRect(gx - 42, gy - 68, 42, 26);
+        }
+        dot(gx + 2.5, gy - 71, 4, '#ffd23f');
+
+        for (const q of R.slice(0, p.length - 1)) {
+          const layers = syncState.locked
+            ? [
+                [10, '#7a1c28', []],
+                [6.5, '#e01b35', []],
+                [5.5, '#ffd23f', [4, 6]]
+              ]
+            : [
+                [9, '#6b4518', []],
+                [6, '#d9a648', []],
+                [6, '#8f6526', [3, 5]],
+                [1.5, '#ffe3a3', [3, 5]]
+              ];
+          for (const [w, c, dash] of layers) {
+            x.strokeStyle = c;
+            x.lineWidth = w;
+            x.setLineDash(dash);
+            x.lineCap = x.lineJoin = 'round';
+            x.beginPath();
+            q.forEach((o, j) => (j ? x.lineTo(o.x, o.y) : x.moveTo(o.x, o.y)));
+            x.stroke();
+          }
+        }
+        x.setLineDash([]);
+
+        p.forEach((a, i) => {
+          animal(a, A[sk[i] % A.length]);
+          const isCuerno = A[sk[i] % A.length][3] === 'cuerno';
+          const baseLabelY = isCuerno ? a.y - 60 : a.y - 52;
+          const playerLabel = (netMode && peerSlots[i] && peerSlots[i].name)
+            ? peerSlots[i].name
+            : (i === 0 ? ((playerName || 'Jugador 1').trim() || 'Jugador 1') : `Jugador ${i + 1}`);
+
+          x.font = '600 11px Fredoka,sans-serif';
+          x.textAlign = 'center';
+          const pillW = Math.max(36, x.measureText(playerLabel).width + 10);
+          const pillH = 15;
+          const pillX = a.x - pillW / 2;
+          const pillY = (a.f ? baseLabelY - 16 : baseLabelY) - 11;
+          x.fillStyle = 'rgba(255, 255, 255, 0.85)';
+          x.beginPath();
+          x.roundRect(pillX, pillY, pillW, pillH, 6);
+          x.fill();
+          x.fillStyle = '#1c2a4a';
+          x.fillText(playerLabel, a.x, pillY + 11);
+
+          if (a.f) {
+            x.fillStyle = a.f >= MAX_FOOD ? '#d91b35' : '#1c2a4a';
+            x.font = '600 14px Fredoka,sans-serif';
+            x.fillText('+' + a.f + ' kg' + (a.f >= MAX_FOOD ? ' · ANCLA' : ''), a.x, baseLabelY);
+          }
+          x.textAlign = 'left';
+        });
+
+        x.restore();
+
+        const triesLeft = Math.max(0, MAX_TRIES - tries);
+        const hearts = '❤️'.repeat(triesLeft) + '🖤'.repeat(MAX_TRIES - triesLeft);
+        x.fillStyle = '#1c2a4a';
+        x.font = '600 20px Fredoka,sans-serif';
+        x.fillText(`Nivel ${lv + 1} de ${LEVELS.length}    ${hearts}`, 16, 30);
+
+        const barW = 180;
+        const barH = 12;
+        const barX = VIEW_W - barW - 16;
+        const barY = 16;
+        const leadX = p.length ? Math.max(...p.map(a => a.x)) : 0;
+        const progress = Math.max(0, Math.min(1, leadX / L.goalX));
+        x.fillStyle = 'rgba(28, 42, 74, 0.22)';
+        x.fillRect(barX, barY, barW, barH);
+        x.fillStyle = '#2ecc40';
+        x.fillRect(barX, barY, barW * progress, barH);
+
+        x.font = '600 14px Fredoka,sans-serif';
+        x.textAlign = 'right';
+        if (syncState.locked) {
+          x.fillStyle = '#d91b35';
+          x.fillText('CUERDA AL TOPE', VIEW_W - 16, 48);
+        } else if (syncState.dir !== 0) {
+          x.fillStyle = '#1f7a38';
+          x.fillText('SINCRONIZADOS', VIEW_W - 16, 48);
+        }
+        x.textAlign = 'left';
+
+        x.font = '600 34px Fredoka,sans-serif';
+        x.textAlign = 'center';
+        if (gameOver) {
+          x.fillStyle = '#d91b35';
+          x.fillText('¡Sin caídas! Fin del juego', VIEW_W / 2, 130);
+          x.font = '600 18px Fredoka,sans-serif';
+          x.fillStyle = '#1c2a4a';
+          x.fillText('Pulsa "Reiniciar nivel" para empezar de nuevo', VIEW_W / 2, 162);
+        } else if (fail) {
+          x.fillText('¡Todos abajo!', VIEW_W / 2, 130);
+        }
+        if (won) x.fillText('¡Lo lograron juntos!', VIEW_W / 2, 130);
+        x.textAlign = 'left';
+      }
+
+      // Controles táctiles separados para tu animalito (Jugador 1):
+      // Izquierda/Derecha abajo a la izquierda; Saltar abajo a la derecha
+      const touchRoot = document.getElementById('t');
+      const dpad = document.createElement('div');
+      dpad.className = 'touch-dpad';
+      const jumpWrap = document.createElement('div');
+      jumpWrap.className = 'touch-jump';
+
+      const [, leftCode, rightCode, upCode] = C[0];
+      const makeTouchBtn = (label, code, isJump = false) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = label;
+        if (isJump) b.className = 'jump-btn';
+        b.style.background = A[sk[0] % A.length][1];
+        b.style.color = '#111';
+        b.onpointerdown = e => {
+          e.preventDefault();
+          b.setPointerCapture(e.pointerId);
+          k[code] = 1;
+        };
+        b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => {
+          k[code] = 0;
+        };
+        b.oncontextmenu = e => e.preventDefault();
+        return b;
+      };
+
+      dpad.append(
+        makeTouchBtn('◀', leftCode),
+        makeTouchBtn('▶', rightCode)
+      );
+      jumpWrap.append(makeTouchBtn('▲', upCode, true));
+      touchRoot.append(dpad, jumpWrap);
+
+      const T3 = [dpad, jumpWrap];
+
+      function syncTouchSlots() {
+        T3.forEach(g => {
+          g.hidden = false;
+          g.querySelectorAll('button').forEach(b => {
+            b.style.background = A[sk[0] % A.length][1];
+          });
+        });
+      }
+
+      syncTouchSlots();
+      buildCharPicker();
+      buildMapPicker();
+      updateLobby();
+
+      // Selector de bandera de país
+      try {
+        const PAISES = 'AD AE AF AG AL AM AO AR AT AU AZ BA BB BD BE BF BG BH BI BJ BN BO BR BS BT BW BY BZ CA CD CF CG CH CI CL CM CN CO CR CU CV CY CZ DE DJ DK DM DO DZ EC EE EG ER ES ET FI FJ FM FR GA GB GD GE GH GM GN GQ GR GT GW GY HN HR HT HU ID IE IL IN IQ IR IS IT JM JO JP KE KG KH KI KM KN KP KR KW KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MG MH MK ML MM MN MR MT MU MV MW MX MY MZ NA NE NG NI NL NO NP NR NZ OM PA PE PG PH PK PL PR PS PT PW PY QA RO RS RU RW SA SB SC SD SE SG SI SK SL SM SN SO SR SS ST SV SY SZ TD TG TH TJ TL TM TN TO TR TT TV TW TZ UA UG US UY UZ VA VC VE VN VU WS XK YE ZA ZM ZW'.split(' ');
+        const nombre = new Intl.DisplayNames(['es'], { type: 'region' });
+        const sel = document.createElement('select');
+        const F = '52px "Noto Color Emoji"';
+        PAISES.map(c => [nombre.of(c), c])
+          .sort((a, b) => a[0].localeCompare(b[0], 'es'))
+          .forEach(([nom, c]) => sel.add(new Option('Bandera: ' + nom, c)));
+
+        const pinta = () => {
+          const e = String.fromCodePoint(...[...sel.value].map(l => 127397 + l.charCodeAt(0)));
+          const g = off.getContext('2d');
+          const dib = () => {
+            g.clearRect(0, 0, 84, 64);
+            g.font = F + ',sans-serif';
+            g.textAlign = 'right';
+            g.textBaseline = 'middle';
+            g.fillText(e, 84, 34);
+            flagReady = true;
+          };
+          dib();
+          if (document.fonts && document.fonts.load) {
+            document.fonts.load(F, e).then(dib, () => {});
+          }
+        };
+        sel.value = 'ES';
+        sel.onchange = () => {
+          if (!isHost && !netMode) return;
+          pinta();
+          if (netMode && isHost) broadcastLobby();
+          sel.blur();
+        };
+        flagSelect = sel;
+        flagContainer.append(sel);
+        syncHostFlagPermission();
+        pinta();
+      } catch (err) {
+        flagReady = false;
+      }
+
+      let t = 0;
+      let acc = 0;
+      function loop(now) {
+        acc += Math.min(100, now - (t || now));
+        t = now;
+        while (acc >= 16.6) {
+          step();
+          cuerda();
+          acc -= 16.6;
+        }
+        if (netMode && isHost && !inMenu && ++remoteTick % 2 === 0) {
+          broadcast({
+            type: 'state',
+            lv,
+            T,
+            p,
+            food,
+            fail,
+            tries,
+            gameOver,
+            won,
+            syncState,
+            camX,
+            camY
+          });
+        }
+        draw();
+        requestAnimationFrame(loop);
+      }
+
+      reset();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
