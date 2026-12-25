@@ -753,6 +753,11 @@
         transition: none !important;
       }
     }
+    #chat { position: absolute; left: 10px; top: 112px; z-index: 11; width: min(250px, 62%); display: flex; flex-direction: column; align-items: flex-start; gap: 4px; pointer-events: none; font-size: .85rem; line-height: 1.3; }
+    #chat button, #chat input { pointer-events: auto; }
+    #chat-btn { width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--ink); background: rgba(255,255,255,.85); cursor: pointer; }
+    #chat p { margin: 0; padding: 3px 10px; border-radius: 10px; background: rgba(20,27,48,.7); color: #fff; overflow-wrap: anywhere; }
+    #chat input { width: 100%; min-height: 38px; padding: 6px 10px; font-size: 16px; background: var(--card); }
   </style>
 </head>
 <body>
@@ -834,6 +839,12 @@
         <div class="hud-top-center">
           <button id="menu-btn" class="hud-menu-btn" type="button" aria-label="Volver al menú" title="Menú">☰</button>
           <button id="hud-reset-btn" class="hud-reset-btn" type="button" aria-label="Reiniciar nivel" title="Reiniciar nivel">↻ Reiniciar</button>
+        </div>
+
+        <div id="chat" class="hidden">
+          <button id="chat-btn" type="button" aria-label="Chat (Enter)" title="Chat (Enter)">💬</button>
+          <input id="chat-input" class="hidden" type="text" maxlength="80" placeholder="Mensaje y Enter" aria-label="Mensaje del chat" autocomplete="off" enterkeyhint="send">
+          <div id="chat-log" role="log" style="display:flex;flex-direction:column;align-items:flex-start;gap:4px"></div>
         </div>
 
         <div id="net-banner" class="net-banner hidden" role="status"></div>
@@ -1117,8 +1128,9 @@
         const gates = [{ x: 415, y: 115, w: 22, h: 185, maxOpen: 178, mode: 'once' }];
         const PERFIL = [[262, 232, 262], [232, 164, 96, 164, 232], [280, 232, 280, 232, 280], [232, 168, 168, 232],
           [244, 296, 244], [244, 188, 132, 188, 244], [232, 164, 220, 164, 232], [264, 208, 208, 264]][m];
-        const ancho = Math.max(72, [104, 96, 88, 108, 100, 80, 92, 98][m] - n * 3);
-        const g = [44, 50, 40, 54, 46, 58, 48, 52][m] + Math.min(8, n);
+        const facil = n < 3;
+        const ancho = Math.max(72, [104, 96, 88, 108, 100, 80, 92, 98][m] - n * 3) + (facil ? 14 : 0);
+        const g = [44, 50, 40, 54, 46, 58, 48, 52][m] + Math.min(8, n) - (facil ? 8 : 0);
         let inicio = 0;
         let x = 620;
         const suelo = a => { P.push([inicio, x]); inicio = x + a; x = inicio; };
@@ -1140,13 +1152,13 @@
           x += 340;
         };
         const bolsa = lista => lista.map(v => [azar(0, 999), v]).sort((a, b) => a[0] - b[0]).map(v => v[1]);
-        const trampas = bolsa(['flotante', 'puente', ...(n >= 1 ? ['puas', 'hueco'] : []), ...(n >= 2 ? ['sierra', 'esquiva'] : []), ...(n >= 3 ? ['fragil'] : [])]);
-        const equipo = n === 0 ? ['relevo'] : bolsa(['relevo', 'muro', 'doble']);
+        const trampas = bolsa(['flotante', 'puente', ...(facil ? ['hueco'] : ['puas', 'hueco', 'sierra', 'esquiva', 'fragil'])]);
+        const equipo = facil ? ['relevo'] : bolsa(['relevo', 'muro', 'doble']);
         let t = 0;
         let e = 0;
-        for (let i = 0; i < 3 + n; i++) {
+        for (let i = 0; i < (facil ? 2 + Math.floor(n / 2) : 3 + n); i++) {
           x += azar(160, 230);
-          if (i % 2 === 0) { traps.push([x + 40, 92]); x += 200; }
+          if (n >= 5 && i % 2 === 0) { traps.push([x + 40, 92]); x += 200; }
           const tipo = i % 3 === 1 ? equipo[e++ % equipo.length] : trampas[t++ % trampas.length];
           if (tipo === 'relevo' || tipo === 'doble') puerta(tipo);
           else if (tipo === 'muro') {
@@ -1167,8 +1179,8 @@
           else sobreHueco(PERFIL, tipo);
         }
         x += 120;
-        acertijo(n % 2 ? 'orden' : 'suma');
-        if (n >= 3) { x += 120; traps.push([x, 92]); x += 220; acertijo(n % 2 ? 'suma' : 'orden'); }
+        acertijo(!facil && n % 2 ? 'orden' : 'suma');
+        if (n >= 3) { x += 120; if (n >= 5) { traps.push([x, 92]); x += 220; } acertijo(n % 2 ? 'suma' : 'orden'); }
         const goalX = x + 260;
         P.push([inicio, goalX + 900]);
 
@@ -1232,7 +1244,22 @@
       let crumbleState = {};
       let shiftState = {};
       let trapState = {};
-      let netAge = 0;
+      let snaps = []; // últimos estados del host, para mover a los demás con fluidez
+      let hist = [];  // por dónde fue mi animal, para compararlo con el host
+      let ping = 0;
+      let netSeq = 0;
+      let lastSeq = 0;
+      let inSeq = 0;
+      let netTick = 0;
+      // Canal rápido: si un paquete se pierde no se reenvía ni frena a los siguientes
+      function openFast(conn) {
+        const pc = conn.peerConnection;
+        if (conn.relay || !pc || !pc.createDataChannel) return;
+        const ch = pc.createDataChannel('fast', { negotiated: true, id: 100, ordered: false, maxRetransmits: 0 });
+        ch.onmessage = e => conn.emit('data', JSON.parse(e.data));
+        conn.fast = ch;
+      }
+      const fastOpen = c => !!c.fast && c.fast.readyState === 'open';
       // Suelo tal como está ahora: los huecos abiertos se recortan
       function floorSegs() {
         const L = LEVELS[lv];
@@ -1415,7 +1442,55 @@
         netBanner.classList.toggle('hidden', !text);
       }
 
+      const chatBox = document.getElementById('chat');
+      const chatInput = document.getElementById('chat-input');
+      const chatLog = document.getElementById('chat-log');
+      function showChat(name, text) {
+        const line = document.createElement('p');
+        line.textContent = `${name}: ${text}`;
+        chatLog.append(line);
+        while (chatLog.children.length > 4) chatLog.firstChild.remove();
+        setTimeout(() => line.remove(), 9000);
+      }
+      // El host reparte los mensajes a todos
+      function relayChat(name, text) {
+        text = String(text || '').trim().slice(0, 80);
+        if (!text) return;
+        showChat(name, text);
+        broadcast({ type: 'chat', name, text });
+      }
+      function toggleChat(open) {
+        chatInput.classList.toggle('hidden', !open);
+        if (open) {
+          k = {};
+          sendInput();
+          chatInput.focus();
+        } else chatInput.blur();
+      }
+      document.getElementById('chat-btn').onclick = e => {
+        e.currentTarget.blur();
+        toggleChat(chatInput.classList.contains('hidden'));
+      };
+      chatInput.addEventListener('keydown', e => {
+        e.stopPropagation();
+        if (e.key === 'Escape') toggleChat(false);
+        if (e.key !== 'Enter' || e.isComposing) return;
+        e.preventDefault();
+        const text = chatInput.value.trim();
+        chatInput.value = '';
+        if (text && isHost) relayChat((playerName || '').trim() || 'Host', text);
+        else if (text && hostConn && hostConn.open) hostConn.send({ type: 'chat', text });
+        toggleChat(false);
+      });
+      addEventListener('keydown', e => {
+        if (e.key === 'Enter' && netMode && !inMenu && e.target === document.body) {
+          e.preventDefault();
+          toggleChat(true);
+        }
+      });
+
       function refreshStatus() {
+        chatBox.classList.toggle('hidden', !netMode);
         if (netMode) {
           statusMsg.textContent = `Sala ${roomCode} · Eres el Jugador ${mySlotIndex + 1}` +
             (IS_TOUCH ? '' : (soloInRoom() ? ` · ${keysOf(0)}` : ' · Muévete con A / D / W o con las flechas'));
@@ -1449,9 +1524,11 @@
         if (!netMode || isHost || !hostConn || !hostConn.open) return;
         const inp = myInput();
         const msg = `${inp.l},${inp.r},${inp.u}`;
-        if (msg === lastSentInput) return;
+        const changed = msg !== lastSentInput;
+        const data = { type: 'input', ...inp, n: ++inSeq };
+        if (fastOpen(hostConn) && netTick % 2 === 0) hostConn.fast.send(JSON.stringify(data));
+        if (changed) hostConn.send(data);
         lastSentInput = msg;
-        hostConn.send({ type: 'input', ...inp });
       }
 
       function sendProfile() {
@@ -1745,7 +1822,7 @@
       // servidor MQTT público, cifrados con una clave que sale del código de la sala.
       const PEER_OPTS = { config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }] } };
       const RELAYS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
-      const DIRECT_WAIT = 5000;  // ventaja que se le da a la conexión directa
+      const DIRECT_WAIT = 12000; // ventaja que se le da a la conexión directa
       const JOIN_LIMIT = 60000;
       const QUIET_LIMIT = 20;    // avisos de 3 s sin noticias antes de darlo por perdido
 
@@ -2049,6 +2126,10 @@
 
       function broadcast(msg) {
         guestConns.forEach(c => {
+          if (c && msg.type === 'state' && fastOpen(c)) {
+            if (c.fast.bufferedAmount < 4000) c.fast.send(JSON.stringify(msg));
+            return;
+          }
           // Si la red del invitado va atrasada se salta este estado: no se hace cola
           if (c && c.open && !c.relay && !(msg.type === 'state' && c.dataChannel && c.dataChannel.bufferedAmount > 4000)) c.send(msg);
         });
@@ -2093,6 +2174,8 @@
         sk = [0, 1, 2, 3, 4, 5, 6, 7];
         sk[0] = mySkin;
         setNetUI(false, '', msg);
+        chatLog.textContent = '';
+        toggleChat(false);
         syncHostFlagPermission();
         setBanner('');
         if (!inMenu) goToMenu();
@@ -2140,6 +2223,7 @@
               setTimeout(() => conn.close(), 1000);
               return;
             }
+            openFast(conn);
             guestConns.push(conn);
             peerSlots.push({
               id: conn.peer,
@@ -2157,7 +2241,15 @@
               if (data.name) slot.name = String(data.name).slice(0, 16);
               if (Number.isInteger(data.skin) && A[data.skin]) slot.skin = data.skin;
               broadcastLobby();
+            } else if (data.type === 'ping') {
+              const pong = { type: 'pong', t: data.t };
+              if (fastOpen(conn)) conn.fast.send(JSON.stringify(pong));
+              else conn.send(pong);
+            } else if (data.type === 'chat') {
+              relayChat(slot.name, data.text);
             } else if (data.type === 'input') {
+              if (data.n <= slot.n) return;
+              slot.n = data.n;
               slot.input = { l: data.l ? 1 : 0, r: data.r ? 1 : 0, u: data.u ? 1 : 0 };
             } else if (data.type === 'reset') {
               restartLevel();
@@ -2240,6 +2332,11 @@
             joined = true;
             clearInterval(search);
             hostConn = conn;
+            openFast(conn);
+            lastSeq = 0;
+            ping = 0;
+            snaps = [];
+            hist = [];
             myNetId = conn.relay ? conn.peer : me.id;
             // Se queda un solo camino abierto
             if (conn.relay) {
@@ -2287,20 +2384,48 @@
               netStatus.textContent = `El host volvió al menú. Sigues en la sala ${code}.`;
             } else if (data.type === 'paused') {
               setBanner(data.on ? 'En pausa: el host salió un momento del juego' : '');
+            } else if (data.type === 'chat') {
+              showChat(data.name, data.text);
+            } else if (data.type === 'pong') {
+              const ms = performance.now() - data.t;
+              ping = ping ? ping * 0.7 + ms * 0.3 : ms;
             } else if (data.type === 'state') {
+              if (data.seq <= lastSeq) return; // llegó tarde
+              lastSeq = data.seq;
               const jump = map !== data.map || lv !== data.lv || !p[0] || Math.abs(p[0].x - data.p[0].x) > 300;
               if (map !== data.map || lv !== data.lv) setLevel(data.map, data.lv);
               T = data.T;
+              const now = performance.now();
+              if (jump) { snaps = []; hist = []; }
+              snaps.push({ at: now, p: data.p.map(a => [a.x, a.y]) });
+              if (snaps.length > 30) snaps.shift();
               data.p.forEach((a, i) => {
                 const b = p[i];
-                a.to = [a.x, a.y];
-                if (!b || jump || Math.hypot(a.x - b.x, a.y - b.y) > 110) return;
+                // Encima de otro, trepando o caído manda el host; si no, mando yo
+                a.free = i === mySlotIndex && !(data.T - a.onT < 10) && !a.climb && !data.fail && !(LEVELS[lv].flat && a.y > 290);
+                a.host = [a.x, a.y];
+                if (!b || jump) return;
                 a.x = b.x;
                 a.y = b.y;
-                if (i === mySlotIndex) Object.assign(a, { vx: b.vx, vy: b.vy, g: b.g });
+                if (a.free) Object.assign(a, { vx: b.vx, vy: b.vy, g: b.g });
               });
-              netAge = 0;
               p = data.p;
+              const me = p[mySlotIndex];
+              if (me && me.free && hist.length) {
+                // Se compara con donde yo estaba hace un viaje de ida y vuelta, no con donde estoy ahora
+                const then = hist.filter(h => h.at <= now - ping).pop() || hist[0];
+                const ex = me.host[0] - then.x;
+                const ey = me.host[1] - then.y;
+                const far = Math.hypot(ex, ey);
+                if (far > 110) {
+                  Object.assign(me, { x: me.host[0], y: me.host[1], vy: 0 });
+                  hist = [];
+                } else if (far > 6) {
+                  me.x += ex * 0.15;
+                  me.y += ey * 0.15;
+                  hist.forEach(h => { h.x += ex * 0.15; h.y += ey * 0.15; });
+                }
+              }
               if (jump) {
                 R = [];
                 [camX, camY] = computeTargetCam();
@@ -2691,13 +2816,8 @@
         a.y += a.vy;
         a.g = false;
         solid(a);
-        const ex = a.to[0] - a.x;
-        const ey = a.to[1] - a.y;
-        if (Math.hypot(ex, ey) > 110) Object.assign(a, { x: a.to[0], y: a.to[1], vy: 0 });
-        else {
-          a.x += ex * (!d ? 0.15 : Math.abs(ex) > 35 ? 0.08 : 0);
-          if (Math.abs(ey) > 45 || (a.g && !d)) a.y += ey * 0.15;
-        }
+        hist.push({ at: performance.now(), x: a.x, y: a.y });
+        if (hist.length > 90) hist.shift();
       }
 
       function step() {
@@ -2706,13 +2826,28 @@
           // El invitado solo envía su entrada al host y mueve su propia cámara
           sendInput();
           T++;
-          netAge++;
-          p.forEach((a, i) => {
-            if (!a.to) return;
-            if (i === mySlotIndex && !fail && !won && !gameOver) return predict(a);
-            a.x += (a.to[0] + a.vx * Math.min(netAge, 6) - a.x) * 0.35;
-            a.y += (a.to[1] - a.y) * 0.35;
-          });
+          if (++netTick % 60 === 1 && hostConn && hostConn.open) {
+            const msg = { type: 'ping', t: performance.now() };
+            if (fastOpen(hostConn)) hostConn.fast.send(JSON.stringify(msg));
+            else hostConn.send(msg);
+          }
+          if (snaps.length) {
+            // Los demás se dibujan un instante atrás, entre dos estados reales
+            const at = performance.now() - (hostConn && fastOpen(hostConn) ? 80 : 180);
+            let j = snaps.findIndex(q => q.at > at);
+            if (j < 0) j = snaps.length - 1;
+            const A0 = snaps[Math.max(0, j - 1)];
+            const B0 = snaps[j];
+            const q = B0.at > A0.at ? Math.max(0, Math.min(1, (at - A0.at) / (B0.at - A0.at))) : 1;
+            p.forEach((a, i) => {
+              if (a.free && !won && !gameOver) return predict(a);
+              const u = A0.p[i];
+              const v = B0.p[i];
+              if (!u || !v) return;
+              a.x = u[0] + (v[0] - u[0]) * q;
+              a.y = u[1] + (v[1] - u[1]) * q;
+            });
+          }
           followCam();
           return;
         }
@@ -4053,6 +4188,10 @@
             dot(x0 + (x1 - x0) * q, y0 + 17, 5.2, c);
           });
 
+        if (netMode && !isHost && hostConn) {
+          bigText(`${fastOpen(hostConn) ? 'Conexión directa' : hostConn.relay ? 'Servidor de reserva (lento)' : 'Conexión básica'} · ${Math.round(ping)} ms`, VIEW_W / 2, VIEW_H - 12, 13);
+        }
+
         // Poderes activos y lo que les queda
         const live = [];
         if (pot.sin > 0) live.push(['sin', `Sin cuerda ${Math.ceil(pot.sin / 60)}`]);
@@ -4376,6 +4515,7 @@
           lastBroadcast = now;
           broadcast({
             type: 'state',
+            seq: ++netSeq,
             map,
             lv,
             T,
