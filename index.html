@@ -845,6 +845,7 @@
           <button id="hud-reset-btn" class="hud-reset-btn" type="button" aria-label="Reiniciar nivel" title="Reiniciar nivel">↻ Reiniciar</button>
         </div>
 
+        <button id="use-btn" class="hidden" type="button" aria-label="Usar poder (E)" style="position:absolute;right:12px;top:45%;z-index:11;width:64px;height:64px;border-radius:50%;border:3px solid var(--ink);background:#ffc83d;font-size:28px;touch-action:none">✨</button>
         <div id="chat" class="hidden">
           <button id="chat-btn" type="button" aria-label="Chat (Enter)" title="Chat (Enter)">💬</button>
           <input id="chat-input" class="hidden" type="text" maxlength="80" placeholder="Mensaje y Enter" aria-label="Mensaje del chat" autocomplete="off" enterkeyhint="send">
@@ -1113,12 +1114,12 @@
       // ---- MAPAS: 8 mapas de 10 niveles que se generan siempre igual, más los 4 niveles de escalada ----
       const FLOOR = 300;
       function makeLevel(m, n, carrera) {
-        let semilla = (m + 1) * 7919 + (n + 1) * 104729;
+        let semilla = (m + 1) * 7919 + (n + 1) * 104729 + (carrera ? 31337 : 0);
         const azar = (a, b) => {
           semilla = (semilla * 48271) % 2147483647;
           return a + Math.floor(semilla / 2147483647 * (b - a + 1));
         };
-        const S = [], B = [], Lg = [[75, 230, 86]], K = [], P = [], crumble = [], shift = [], stackHints = [], traps = [];
+        const S = [], B = [], Lg = [[75, 230, 86]], K = [], P = [], crumble = [], shift = [], stackHints = [], traps = [], vines = [], springs = [];
         const acertijo = tipo => {
           if (carrera) return;
           const gi = gates.length;
@@ -1157,15 +1158,45 @@
           x += 340;
         };
         const bolsa = lista => lista.map(v => [azar(0, 999), v]).sort((a, b) => a[0] - b[0]).map(v => v[1]);
-        const trampas = bolsa(['flotante', 'puente', ...(facil ? ['hueco'] : ['puas', 'hueco', 'sierra', 'esquiva', 'fragil'])]);
+        const ESTILO = [['resorte', 'flotante', 'hueco'], ['liana', 'escalera', 'puente'], ['pinchos', 'puente', 'resorte'],
+          ['liana', 'torre', 'zigzag'], ['resorte', 'hueco', 'esquiva'], ['torre', 'liana', 'flotante'],
+          ['zigzag', 'pinchos', 'liana'], ['torre', 'resorte', 'escalera']][m];
+        const extra = facil ? [] : ['puas', 'sierra', 'fragil', 'esquiva', 'zigzag', 'liana', 'resorte'];
+        // Primero lo propio del mapa; después se va complicando
+        const trampas = ESTILO.concat(bolsa(extra), bolsa(ESTILO));
         const equipo = facil ? ['relevo'] : bolsa(['relevo', 'muro', 'doble']);
         let t = 0;
         let e = 0;
-        for (let i = 0; i < (facil ? 2 + Math.floor(n / 2) : 3 + n); i++) {
+        for (let i = 0; i < (carrera ? 14 + n : facil ? 2 + Math.floor(n / 2) : 3 + n); i++) {
           x += azar(160, 230);
-          if (n >= 5 && i % 2 === 0) { traps.push([x + 40, 92]); x += 200; }
+          if (n >= 5 && i % (carrera ? 4 : 2) === 0) { traps.push([x + 40, 92]); x += 200; }
           const tipo = i % 3 === 1 && !carrera ? equipo[e++ % equipo.length] : trampas[t++ % trampas.length];
           if (tipo === 'relevo' || tipo === 'doble') puerta(tipo);
+          else if (tipo === 'escalera') sobreHueco([244, 188, 132, 188, 244], tipo);
+          else if (tipo === 'zigzag') sobreHueco([262, 200, 262, 200, 262], tipo);
+          else if (tipo === 'liana') { // escalar y saltar desde lo alto
+            vines.push([x + 30, 62]);
+            x += 70;
+            Lg.push([x - 22, 100, 110], [x + 150, 150, 80], [x + 290, 220, 75]);
+            if (n >= 4) S.push([x + 120, 190, 0, 60, 0.02, 13]);
+            suelo(400);
+          } else if (tipo === 'torre') { // dos lianas seguidas
+            vines.push([x + 30, 120]);
+            Lg.push([x + 48, 160, 90], [x + 250, 60, 110], [x + 440, 170, 70]);
+            vines.push([x + 180, 30]);
+            Lg.push([x + 140, 215, 80]);
+            x += 70;
+            suelo(470);
+          } else if (tipo === 'resorte') { // rebotar hasta una repisa alta
+            springs.push(x + 35);
+            x += 80;
+            Lg.push([x + 40, 125, 100], [x + 230, 190, 80]);
+            suelo(340);
+          } else if (tipo === 'pinchos') { // rebotar por encima de las púas
+            springs.push(x + 30);
+            for (let j = 0; j < (facil ? 2 : 3); j++) K.push(x + 95 + j * 38);
+            x += 330;
+          }
           else if (tipo === 'muro') {
             x += 130;
             stackHints.push([x + 45, 148]);
@@ -1220,6 +1251,8 @@
           shift,
           stackHints,
           traps,
+          vines,
+          springs,
           gates,
           buttons,
           spots: carrera ? [] : spots
@@ -1233,6 +1266,12 @@
       let race = false;
       let winner = -1;
       let count = 0;
+      let boxes = [];
+      let peels = [];
+      const ICONS = { banana: '🍌', gancho: '🪝', turbo: '🚀', escudo: '🛡️', rayo: '⚡' };
+      const useBtn = document.getElementById('use-btn');
+      useBtn.onpointerdown = e => { e.preventDefault(); useBtn.setPointerCapture(e.pointerId); k.KeyE = 1; };
+      useBtn.onpointerup = useBtn.onpointercancel = useBtn.onlostpointercapture = () => { k.KeyE = 0; };
       let map = 0;
       let LEVELS = MAPS[0];
       const artOf = (m, l) => (m === CLIMB ? l : m);
@@ -1521,11 +1560,19 @@
         return {
           l: k[l] || (arrows && k.ArrowLeft) ? 1 : 0,
           r: k[r] || (arrows && k.ArrowRight) ? 1 : 0,
-          u: k[u] || (arrows && k.ArrowUp) ? 1 : 0
+          u: k[u] || (arrows && k.ArrowUp) ? 1 : 0,
+          o: k.KeyE || k.KeyS || (arrows && k.ArrowDown) ? 1 : 0
         };
       }
 
       function inputOf(i) {
+        const a = p[i];
+        // Quien pisa una banana resbala sin control
+        if (race && a && a.slip > 0) return { l: a.dir < 0 ? 1 : 0, r: a.dir < 0 ? 0 : 1, u: 0, o: 0 };
+        return rawInput(i);
+      }
+
+      function rawInput(i) {
         if (i === 0) return myInput();
         if (netMode && peerSlots[i]) {
           const slot = peerSlots[i];
@@ -1533,17 +1580,17 @@
           return slot.input;
         }
         const [, l, r, u] = C[i];
-        return { l: k[l] ? 1 : 0, r: k[r] ? 1 : 0, u: k[u] ? 1 : 0 };
+        return { l: k[l] ? 1 : 0, r: k[r] ? 1 : 0, u: k[u] ? 1 : 0, o: k[['KeyS', 'ArrowDown', 'KeyK', 'KeyG', 'Numpad5', 'KeyB', 'KeyV', 'KeyM'][i]] ? 1 : 0 };
       }
 
       function sendInput() {
         if (!netMode || isHost || !hostConn || !hostConn.open) return;
         const inp = myInput();
-        const msg = `${inp.l},${inp.r},${inp.u}`;
+        const msg = `${inp.l},${inp.r},${inp.u},${inp.o}`;
         const changed = msg !== lastSentInput;
         const data = { type: 'input', ...inp, n: ++inSeq };
         if (fastOpen(hostConn) && netTick % 2 === 0) hostConn.fast.send(JSON.stringify(data));
-        const held = inp.l || inp.r || inp.u;
+        const held = inp.l || inp.r || inp.u || inp.o;
         if (changed || (held && !fastOpen(hostConn) && netTick % 12 === 0)) hostConn.send(data);
         lastSentInput = msg;
       }
@@ -1576,6 +1623,13 @@
         fail = 0;
         winner = -1;
         count = race ? 180 : 0;
+        useBtn.classList.toggle('hidden', !race);
+        peels = [];
+        boxes = [];
+        if (race) for (const [u, v] of LEVELS[lv].seg || []) {
+          const bx = Math.round((u + v) / 2);
+          if (v - u > 100 && bx > 500 && bx < LEVELS[lv].goalX - 200 && (!boxes.length || bx - boxes[boxes.length - 1].x > 600)) boxes.push({ x: bx, t: 0 });
+        }
         R = [];
         crumbleState = {};
         shiftState = {};
@@ -2305,7 +2359,8 @@
               if (data.n <= slot.n) return;
               slot.n = data.n;
               slot.at = performance.now();
-              slot.input = { l: data.l ? 1 : 0, r: data.r ? 1 : 0, u: data.u ? 1 : 0 };
+              slot.input = { l: data.l ? 1 : 0, r: data.r ? 1 : 0, u: data.u ? 1 : 0, o: data.o ? 1 : 0 };
+              if (data.o) slot.use = true;
             } else if (data.type === 'reset') {
               restartLevel();
             }
@@ -2456,6 +2511,9 @@
               if (map !== data.map || lv !== data.lv || race !== data.race) { race = data.race; setLevel(data.map, data.lv); }
               winner = data.winner;
               count = data.count;
+              boxes = data.boxes;
+              peels = data.peels;
+              useBtn.classList.toggle('hidden', !race);
               T = data.T;
               const now = performance.now();
               if (jump) snaps = [];
@@ -2844,21 +2902,95 @@
         }
       }
 
-      // Solo choca quien venía separado: así pueden salir todos del mismo punto
+      // Dos animales a la misma altura no se atraviesan: se empujan
       function pushApart() {
-        p.forEach((a, i) => p.slice(i + 1).forEach(b => {
+        // Cada pareja solo choca después de haberse separado caminando (salida o reaparición)
+        p.forEach((a, i) => p.slice(i + 1).forEach((b, n) => {
+          const j = i + 1 + n;
           const dx = b.x - a.x;
-          if (a.inv || b.inv || Math.abs(dx) >= 26 || Math.abs(a.y - b.y) >= 28 || Math.abs(b.px - a.px) < 24) return;
-          const half = (26 - Math.abs(dx)) / 2 * (Math.sign(b.px - a.px) || 1);
-          a.x = Math.max(15, a.x - half);
-          b.x = Math.max(15, b.x + half);
+          a.sep = a.sep || {};
+          if (a.inv || b.inv) { delete a.sep[j]; return; }
+          if (Math.abs(dx) >= 28 || Math.abs(a.y - b.y) >= 28) { a.sep[j] = true; return; }
+          if (!a.sep[j]) return;
+          const side = Math.sign(dx) || Math.sign(b.vx - a.vx) || 1;
+          const half = Math.min(4, (28 - Math.abs(dx)) / 2);
+          const impact = (a.vx - b.vx) * side;
+          if (impact > 0) {
+            a.vx -= impact * 0.8 * side;
+            b.vx += impact * 0.8 * side;
+          }
+          a.x = Math.max(15, a.x - half * side);
+          b.x = Math.max(15, b.x + half * side);
           solid(a);
           solid(b);
         }));
       }
 
       // Carrera: cada quien cae y reaparece por su cuenta; gana el primero en la bandera
+      function usePower(a) {
+        const rivals = p.filter(b => b !== a);
+        if (a.item === 'turbo') a.turbo = 150;
+        else if (a.item === 'escudo') a.shield = 420;
+        else if (a.item === 'banana') peels.push({ x: a.x - (a.dir || 1) * 40, y: a.y + 17 });
+        else if (a.item === 'rayo') rivals.forEach(b => { if (!(b.shield > 0)) b.slow = 150; });
+        else {
+          // Gancho: jala hacia atrás al rival más cercano que va delante
+          const t = rivals.filter(b => b.x > a.x + 20 && b.x - a.x < 500).sort((q, w) => q.x - w.x)[0];
+          if (!t) return;
+          a.hook = 24;
+          a.target = p.indexOf(t);
+          if (!(t.shield > 0)) t.pulled = 24;
+        }
+        a.item = null;
+      }
+
+      function raceEffects(a, i) {
+        const inp = rawInput(i);
+        if (inp.r !== inp.l) a.dir = a.slip > 0 ? a.dir : inp.r ? 1 : -1;
+        const slot = netMode && peerSlots[i];
+        if (a.item && ((inp.o && !a.prevO) || (slot && slot.use))) usePower(a);
+        if (slot) slot.use = false;
+        a.prevO = inp.o;
+        for (const key of ['turbo', 'shield', 'slip', 'slow', 'hook', 'pulled']) if (a[key] > 0) a[key]--;
+        const push = (a.turbo > 0 ? a.vx * 0.6 : 0) + (a.pulled > 0 ? -7 : 0);
+        if (push) {
+          a.x = Math.max(15, a.x + push);
+          solid(a);
+        }
+        for (const box of boxes) {
+          if (!a.item && !box.t && Math.abs(a.x - box.x) < 26 && Math.abs(a.y - (FLOOR - 92)) < 28) {
+            a.item = Object.keys(ICONS)[Math.floor(Math.random() * 5)];
+            box.t = 240;
+          }
+        }
+        peels = peels.filter(q => {
+          if (a.inv || Math.abs(a.x - q.x) > 18 || Math.abs(a.y + 17 - q.y) > 10) return true;
+          if (!(a.shield > 0)) a.slip = 60;
+          return false;
+        });
+      }
+
+      function drawRace() {
+        for (const box of boxes) if (!box.t) bigText('❓', box.x, FLOOR - 92, 30, '#ffc83d');
+        for (const q of peels) bigText('🍌', q.x, q.y - 9, 22);
+        p.forEach(a => {
+          if (a.item) bigText(ICONS[a.item], a.x, a.y - 58, 22);
+          if (a.shield > 0) bigText('🛡️', a.x + 22, a.y - 14, 16);
+          const t = p[a.target];
+          if (a.hook > 0 && t) {
+            x.strokeStyle = '#1c2541';
+            x.lineWidth = 4;
+            x.beginPath();
+            x.moveTo(a.x, a.y);
+            x.lineTo(t.x, t.y);
+            x.stroke();
+          }
+        });
+      }
+
       function stepRace(L, worldMaxY) {
+        boxes.forEach(box => { if (box.t > 0) box.t--; });
+        p.forEach(raceEffects);
         const spots = L.p.concat(ledges().filter(q => !L.crumble.includes(q[3])));
         p.forEach((a, i) => {
           if (a.inv > 0) a.inv--;
@@ -2882,6 +3014,16 @@
             showEnd();
           }
         });
+      }
+
+      function gadgets(a, i) {
+        const L = LEVELS[lv];
+        if (!L.vines) return;
+        if (a.g && a.y + 17 >= FLOOR - 1 && L.springs.some(u => Math.abs(a.x - u) < 20)) {
+          a.vy = -15;
+          a.g = false;
+        }
+        if (inputOf(i).u && L.vines.some(([u, top]) => Math.abs(a.x - u) < 17 && a.y > top && a.y < FLOOR)) a.vy = -3.8;
       }
 
       function step() {
@@ -3081,9 +3223,10 @@
         }
 
         p.forEach(solid);
+        p.forEach(gadgets);
         if (race) {
-          pushApart();
           stackUp();
+          pushApart();
           return stepRace(L, worldMaxY);
         }
         stackUp();
@@ -4337,6 +4480,28 @@
           }
           L.gates.forEach((gt, i) => { if (seen(gt.x - 10, -100, 50, 420)) gate(gt, gateState[i] ? gateState[i].openAmt : 0); });
           L.buttons.forEach((bt, i) => { if (seen(bt.x - 60, bt.y - 50, 120, 60)) button(bt, btnState[i] || 0, L.gates[bt.gateIdx].mode); });
+          for (const [u, top] of LEVELS[lv].vines || []) {
+            x.strokeStyle = '#1f7a3a';
+            x.lineWidth = 6;
+            x.beginPath();
+            x.moveTo(u, top);
+            x.lineTo(u, FLOOR);
+            x.stroke();
+            x.lineWidth = 4;
+            for (let y = top + 14; y < FLOOR; y += 26) {
+              x.beginPath();
+              x.moveTo(u - 10, y);
+              x.lineTo(u + 10, y);
+              x.stroke();
+            }
+          }
+          for (const u of LEVELS[lv].springs || []) {
+            x.fillStyle = '#e8344e';
+            x.fillRect(u - 20, FLOOR - 9, 40, 6);
+            x.fillStyle = '#1c2541';
+            x.fillRect(u - 13, FLOOR - 3, 26, 3);
+          }
+          if (race) drawRace();
           L.gates.forEach((gt, i) => {
             const mine = L.buttons.filter(bt => bt.gateIdx === i);
             if (gt.mode === 'suma') {
@@ -4398,7 +4563,7 @@
           x.globalAlpha = Math.min(1, introT / 25);
           bigText(`Nivel ${lv + 1}`, VIEW_W / 2, my - 36, 20, '#ffc83d');
           bigText(MAP_META[map].name, VIEW_W / 2, my, 42);
-          if (L.flat) fitText(race ? 'Cada quien por su cuenta: gana el primero' : TIPS[lv % TIPS.length], VIEW_W / 2, my + 30, 17);
+          if (L.flat) fitText(race ? 'Toma las cajas ❓ y usa tu poder con E o ✨' : TIPS[lv % TIPS.length], VIEW_W / 2, my + 30, 17);
           x.globalAlpha = 1;
         } else if (T - note[1] < 170 && !won && !gameOver) {
           x.globalAlpha = Math.min(1, (170 - T + note[1]) / 25);
@@ -4595,6 +4760,8 @@
             race,
             winner,
             count,
+            boxes,
+            peels,
             seq: ++netSeq,
             ts: performance.now(),
             map,
