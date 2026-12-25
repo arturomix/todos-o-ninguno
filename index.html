@@ -1103,7 +1103,16 @@
           semilla = (semilla * 48271) % 2147483647;
           return a + Math.floor(semilla / 2147483647 * (b - a + 1));
         };
-        const S = [], B = [], Lg = [[75, 230, 86]], K = [], P = [], crumble = [], shift = [], stackHints = [];
+        const S = [], B = [], Lg = [[75, 230, 86]], K = [], P = [], crumble = [], shift = [], stackHints = [], traps = [];
+        const acertijo = tipo => {
+          const gi = gates.length;
+          if (tipo === 'suma') buttons.push({ x: x + 110, y: FLOOR, gateIdx: gi, w: 52 });
+          else [50, 125, 200].forEach(d => buttons.push({ x: x + d, y: FLOOR, gateIdx: gi }));
+          const a = azar(2, 4), b = azar(5, 6);
+          const cuentas = bolsa([[a + '×2', a * 2], [b + '+' + b, b * 2], [(b + 9) + '−8', b + 1]]);
+          gates.push({ x: x + 290, y: 115, w: 22, h: 185, maxOpen: 178, mode: tipo, seed: azar(0, 839), cuentas });
+          x += 390;
+        };
         const buttons = [{ x: 118, y: 230, gateIdx: 0 }];
         const gates = [{ x: 415, y: 115, w: 22, h: 185, maxOpen: 178, mode: 'once' }];
         const PERFIL = [[262, 232, 262], [232, 164, 96, 164, 232], [280, 232, 280, 232, 280], [232, 168, 168, 232],
@@ -1137,6 +1146,7 @@
         let e = 0;
         for (let i = 0; i < 3 + n; i++) {
           x += azar(160, 230);
+          if (i % 2 === 0) { traps.push([x + 40, 92]); x += 200; }
           const tipo = i % 3 === 1 ? equipo[e++ % equipo.length] : trampas[t++ % trampas.length];
           if (tipo === 'relevo' || tipo === 'doble') puerta(tipo);
           else if (tipo === 'muro') {
@@ -1156,6 +1166,9 @@
           else if (tipo === 'esquiva') sobreHueco([290, 270, 290], tipo);
           else sobreHueco(PERFIL, tipo);
         }
+        x += 120;
+        acertijo(n % 2 ? 'orden' : 'suma');
+        if (n >= 3) { x += 120; traps.push([x, 92]); x += 220; acertijo(n % 2 ? 'suma' : 'orden'); }
         const goalX = x + 260;
         P.push([inicio, goalX + 900]);
 
@@ -1166,6 +1179,7 @@
             if (u > 620
               && !Lg.some(([a, , w]) => u > a - 110 && u < a + w + 110)
               && !B.some(([a, , w]) => u > a - 210 && u < a + w + 210)
+              && !traps.some(([a, w]) => u > a - 40 && u < a + w + 40)
               && !gates.some(q => Math.abs(q.x - u) < 80)
               && !K.some(q => Math.abs(q + 13 - u) < 70)
               && !S.some(q => Math.abs(q[0] - u) < 90)) spots.push(u);
@@ -1188,6 +1202,7 @@
           crumble,
           shift,
           stackHints,
+          traps,
           gates,
           buttons,
           spots
@@ -1216,6 +1231,19 @@
       let btnState = [];
       let crumbleState = {};
       let shiftState = {};
+      let trapState = {};
+      let netAge = 0;
+      // Suelo tal como está ahora: los huecos abiertos se recortan
+      function floorSegs() {
+        const L = LEVELS[lv];
+        if (!L.flat) return L.p;
+        let segs = L.seg.map(q => q.slice());
+        L.traps.forEach(([a, w], i) => {
+          if (!trapState[i] || trapState[i].t > 0) return;
+          segs = segs.flatMap(([s, e]) => (a > s && a + w < e ? [[s, a], [a + w, e]] : [[s, e]]));
+        });
+        return segs.map(([s, e]) => [s, FLOOR, e - s, 260]);
+      }
       let pw = [];            // poderes flotando: [x, y, tipo]
       let pot = { sin: 0, largo: 0 };
       let ropeLen = 150;
@@ -1232,9 +1260,9 @@
         lento: ['#8a63d2', '¡Uy! Ese era malo: vas lento 15 segundos']
       };
       const TIPS = [
-        'Pisen los botones rojos para abrir las puertas',
-        '¿Un muro? Súbanse uno encima de otro',
-        'Para coger un poder: uno encima de otro y salten a la vez',
+        'Nadie llega solo',
+        'Observen bien antes de actuar',
+        'El suelo no siempre es de fiar',
         'Comer engorda: pesas más y saltas menos'
       ];
 
@@ -1269,7 +1297,7 @@
       ];
       const plats = () => {
         const L = LEVELS[lv];
-        const list = L.p.concat(L.m.map(m => mPos(m, T)));
+        const list = floorSegs().concat(L.m.map(m => mPos(m, T)));
         return L.flat ? list.concat(ledges().map(([u, v, w]) => [u, v, w, 22]), L.b.map(([u, v, w]) => [u, v, w, 130])) : list;
       };
       const saws = () => LEVELS[lv].s.map(([a, b, ax, ay, v, r]) => [a + ax * Math.sin(T * v), b + ay * Math.sin(T * v), r]);
@@ -1454,6 +1482,7 @@
         R = [];
         crumbleState = {};
         shiftState = {};
+        trapState = {};
         gateState = (L.gates || []).map(() => ({ open: false, openAmt: 0 }));
         btnState = (L.buttons || []).map(() => 0);
         pot = { sin: 0, largo: 0 };
@@ -1926,7 +1955,12 @@
         }, 3000);
         const close = r.close;
         r.close = () => { clearInterval(beat); close(); };
+        let lastState = 0;
         r.toAll = msg => {
+          if (msg.type === 'state') {
+            if (performance.now() - lastState < 60) return;
+            lastState = performance.now();
+          }
           new Set([...conns.values()].filter(c => c.open).map(c => c.link))
             .forEach(link => r.send(link, { m: msg }, msg.type === 'state'));
         };
@@ -2015,7 +2049,8 @@
 
       function broadcast(msg) {
         guestConns.forEach(c => {
-          if (c && c.open && !c.relay) c.send(msg);
+          // Si la red del invitado va atrasada se salta este estado: no se hace cola
+          if (c && c.open && !c.relay && !(msg.type === 'state' && c.dataChannel && c.dataChannel.bufferedAmount > 4000)) c.send(msg);
         });
         if (relay && relay.toAll) relay.toAll(msg); // un solo envío para todos los de la reserva
       }
@@ -2256,16 +2291,15 @@
               const jump = map !== data.map || lv !== data.lv || !p[0] || Math.abs(p[0].x - data.p[0].x) > 300;
               if (map !== data.map || lv !== data.lv) setLevel(data.map, data.lv);
               T = data.T;
-              // Por la reserva los datos llegan a tirones: se suaviza el movimiento en step()
-              if (conn.relay && !jump) {
-                data.p.forEach((a, i) => {
-                  const b = p[i];
-                  if (!b || Math.hypot(a.x - b.x, a.y - b.y) > 90) return;
-                  a.to = [a.x, a.y];
-                  a.x = b.x;
-                  a.y = b.y;
-                });
-              }
+              data.p.forEach((a, i) => {
+                const b = p[i];
+                a.to = [a.x, a.y];
+                if (!b || jump || Math.hypot(a.x - b.x, a.y - b.y) > 110) return;
+                a.x = b.x;
+                a.y = b.y;
+                if (i === mySlotIndex) Object.assign(a, { vx: b.vx, vy: b.vy, g: b.g });
+              });
+              netAge = 0;
               p = data.p;
               if (jump) {
                 R = [];
@@ -2283,6 +2317,7 @@
               btnState = data.btnState;
               crumbleState = data.crumbleState;
               shiftState = data.shiftState;
+              trapState = data.trapState;
               gameOver = data.gameOver;
               won = data.won;
               syncState = data.syncState;
@@ -2300,7 +2335,7 @@
           if (joined || peer !== me || !me.open) return;
           if (direct) direct.close();
           directAt = Date.now();
-          direct = me.connect(PEER_PREFIX + code, { reliable: true });
+          direct = me.connect(PEER_PREFIX + code, { reliable: true, serialization: 'json' });
           if (direct) useConn(direct);
         };
         relay = guestRelay(code, () => {
@@ -2432,7 +2467,8 @@
             a.vx = 0;
           }
         });
-        for (const [s, e] of L.seg) {
+        for (const [s, , fw] of floorSegs()) {
+          const e = s + fw;
           if (a.x + 15 > s && a.x - 15 < e && a.y + 17 > FLOOR) {
             const up = a.y + 17 - FLOOR;
             const l = a.x + 15 - s;
@@ -2452,10 +2488,17 @@
         }
       }
 
-      const presses = (a, bt) => Math.abs(a.x - bt.x) < 22 && Math.abs(a.y + 17 - bt.y) < 16;
+      const presses = (a, bt) => Math.abs(a.x - bt.x) < (bt.w || 22) && Math.abs(a.y + 17 - bt.y) < 16;
 
       function stepWorld(L) {
         if (!L.flat) return;
+        L.traps.forEach(([u, w], i) => {
+          const st = trapState[i];
+          if (!st) {
+            if (p.some(a => a.g && a.y + 17 >= FLOOR - 1 && a.x > u + 10 && a.x < u + w - 10)) trapState[i] = { t: 8, open: 220 };
+          } else if (st.t > 0) st.t--;
+          else if (--st.open <= 0 && !p.some(a => a.x > u - 16 && a.x < u + w + 16 && a.y + 17 > FLOOR + 2)) delete trapState[i];
+        });
         L.gates.forEach((gt, i) => {
           const gs = gateState[i];
           const mine = L.buttons.filter(bt => bt.gateIdx === i);
@@ -2464,6 +2507,24 @@
             gs.open = mine.some(on);
             if (gs.open) gs.openAmt += (gt.maxOpen - gs.openAmt) * 0.16;
             else gs.openAmt = Math.max(0, gs.openAmt - 18); // al soltar el botón cae rápido
+          } else if (gt.mode === 'suma' || gt.mode === 'orden') {
+            if (!gs.open && gt.mode === 'suma') {
+              gs.wait = p.filter(a => presses(a, mine[0])).length === 1 + gt.seed % p.length ? (gs.wait || 0) + 1 : 0;
+              if (gs.wait > 60) { gs.open = true; say('¡Puerta abierta!'); }
+            } else if (!gs.open) {
+              gs.done = gs.done || [];
+              gs.d = gs.d || [0, 0, 0];
+              mine.forEach((bt, j) => {
+                const who = p.findIndex((a, q) => q !== gs.last && presses(a, bt));
+                gs.d[j] = who >= 0 ? gs.d[j] + 1 : 0;
+                if (gs.d[j] !== 20 || gs.done.includes(j)) return;
+                const next = gt.cuentas.map((c, q) => [c[1], q]).filter(c => !gs.done.includes(c[1])).sort((a, b) => a[0] - b[0])[0];
+                if (gt.cuentas[j][1] === next[0]) { gs.done.push(j); gs.last = who; }
+                else { gs.done = []; gs.last = -1; say('Ups… desde el principio'); }
+              });
+              if (gs.done.length === 3) { gs.open = true; say('¡Puerta abierta!'); }
+            }
+            gs.openAmt += ((gs.open ? gt.maxOpen : 0) - gs.openAmt) * 0.09;
           } else {
             if (!gs.open && (gt.mode === 'duo' ? mine.every(on) : mine.some(on))) {
               gs.open = true;
@@ -2474,7 +2535,9 @@
         });
         L.buttons.forEach((bt, i) => {
           const down = p.some(a => presses(a, bt)) || (L.gates[bt.gateIdx].mode !== 'hold' && gateState[bt.gateIdx].open);
-          btnState[i] += ((down ? 1 : 0) - btnState[i]) * 0.28;
+          const g = gateState[bt.gateIdx];
+          const ok = g.done && g.done.includes(L.buttons.filter(q => q.gateIdx === bt.gateIdx).indexOf(bt));
+          btnState[i] += ((down || ok ? 1 : 0) - btnState[i]) * 0.28;
         });
         for (const key of Object.keys(crumbleState)) {
           const st = crumbleState[key];
@@ -2532,7 +2595,7 @@
 
       function markSafe(L) {
         if (inv > 0) return;
-        const spots = L.p.concat(ledges().filter(q => !L.crumble.includes(q[3]))); // nunca sobre un piso frágil
+        const spots = (L.flat && L.traps.some(([u, w]) => p.some(a => a.x > u - 30 && a.x < u + w + 30)) ? [] : L.p).concat(ledges().filter(q => !L.crumble.includes(q[3]))); // nunca sobre un piso frágil
         if (p.every(a => a.g && spots.some(([s, v, w]) => Math.abs(a.y + 17 - v) < 1 && a.x > s + 15 && a.x < s + w - 15))) {
           safe = p.map(a => [a.x, a.y]);
         }
@@ -2541,6 +2604,7 @@
       function respawn() {
         inv = 100;
         crumbleState = {};
+        trapState = {};
         p.forEach((a, i) => {
           const [sx, sy] = safe[i] || safe[0];
           Object.assign(a, { x: sx, y: sy, px: sx, py: sy, vx: 0, vy: 0, g: true, on: -1, done: false });
@@ -2613,14 +2677,40 @@
         }
       }
 
+      // Invitado: mi animal responde al instante y luego se ajusta a lo que diga el host
+      function predict(a) {
+        const L = LEVELS[lv];
+        const inp = myInput();
+        const d = inp.r - inp.l;
+        a.vx += (d * 3.8 * (a.slow > 0 ? 0.5 : 1) / (1 + a.f * 0.04) - a.vx) * (a.g ? 0.25 : 0.07);
+        if (inp.u && a.g) a.vy = -(10.5 - a.f * 0.08) * (L.flat && map === 5 ? 0.83 : 1);
+        a.vy += L.flat && map === 5 ? 0.35 : 0.5;
+        a.px = a.x;
+        a.py = a.y;
+        a.x += a.vx;
+        a.y += a.vy;
+        a.g = false;
+        solid(a);
+        const ex = a.to[0] - a.x;
+        const ey = a.to[1] - a.y;
+        if (Math.hypot(ex, ey) > 110) Object.assign(a, { x: a.to[0], y: a.to[1], vy: 0 });
+        else {
+          a.x += ex * (!d ? 0.15 : Math.abs(ex) > 35 ? 0.08 : 0);
+          if (Math.abs(ey) > 45 || (a.g && !d)) a.y += ey * 0.15;
+        }
+      }
+
       function step() {
         if (inMenu) return;
         if (netMode && !isHost) {
           // El invitado solo envía su entrada al host y mueve su propia cámara
           sendInput();
-          p.forEach(a => {
+          T++;
+          netAge++;
+          p.forEach((a, i) => {
             if (!a.to) return;
-            a.x += (a.to[0] - a.x) * 0.35;
+            if (i === mySlotIndex && !fail && !won && !gameOver) return predict(a);
+            a.x += (a.to[0] + a.vx * Math.min(netAge, 6) - a.x) * 0.35;
             a.y += (a.to[1] - a.y) * 0.35;
           });
           followCam();
@@ -3650,12 +3740,6 @@
           for (let q = u + (j % 2 ? 18 : 34); q < u + w - 4; q += 32) { x.moveTo(q, y); x.lineTo(q, y + 21); }
         }
         x.stroke();
-        x.strokeStyle = '#ffffff';
-        x.lineWidth = 7;
-        x.lineCap = x.lineJoin = 'round';
-        x.beginPath();
-        for (const y of [v + 66, v + 86]) { x.moveTo(u + w / 2 - 14, y); x.lineTo(u + w / 2, y - 13); x.lineTo(u + w / 2 + 14, y); }
-        x.stroke();
       }
 
       function gate(gt, up) {
@@ -3702,7 +3786,6 @@
         x.fillStyle = '#ffffff';
         x.fill();
         x.stroke();
-        if (down < 0.5) bigText({ hold: 'Quédate aquí', duo: 'Los dos a la vez' }[mode] || 'Pisa', bt.x, bt.y - 24 - (CALM ? 0 : Math.abs(Math.sin(T * 0.06)) * 4), 13);
       }
 
       function powerIcon(type, u, v) {
@@ -4025,7 +4108,7 @@
         L.m.forEach(([px, py, w, h, ax, ay]) => track(px + w / 2, py + h / 2, ax, ay));
 
         for (const [u, v, q] of saws()) if (seen(u - q, v - q, q * 2, q * 2)) saw(u, v, q);
-        for (const q of L.p) if (seen(...q)) ground(q, art(), l, r, b);
+        for (const q of floorSegs()) if (seen(...q)) ground(q, art(), l, r, b);
         for (const m of L.m) {
           const q = mPos(m, T);
           if (seen(...q)) plank(q);
@@ -4033,7 +4116,6 @@
 
         if (L.flat) {
           for (const q of L.b) if (seen(q[0], q[1], q[2], 130)) wall(q, art(), l, r, b);
-          for (const [hx, hy] of L.stackHints) if (seen(hx - 90, hy - 20, 180, 30)) bigText('Uno encima de otro', hx, hy, 15);
           for (const [u, v, w, idx, phase] of ledges()) {
             if (!seen(u, v - 20, w, 50)) continue;
             const dx = phase === 'shake' ? Math.sin(T * 1.9) * 3 : 0;
@@ -4042,6 +4124,16 @@
           }
           L.gates.forEach((gt, i) => { if (seen(gt.x - 10, -100, 50, 420)) gate(gt, gateState[i] ? gateState[i].openAmt : 0); });
           L.buttons.forEach((bt, i) => { if (seen(bt.x - 60, bt.y - 50, 120, 60)) button(bt, btnState[i] || 0, L.gates[bt.gateIdx].mode); });
+          L.gates.forEach((gt, i) => {
+            const mine = L.buttons.filter(bt => bt.gateIdx === i);
+            if (gt.mode === 'suma') {
+              const need = 1 + gt.seed % p.length;
+              bigText(`🐾 = ${need + 6} − 6`, mine[0].x, 180, 20, '#ffc83d');
+            } else if (gt.mode === 'orden') {
+              bigText('Menor → mayor, por turnos', mine[1].x, 170, 15, '#ffc83d');
+              mine.forEach((bt, j) => bigText(gt.cuentas[j][0], bt.x, FLOOR - 32, 16));
+            }
+          });
         }
 
         // Zona de la meta: aquí tienen que caber todos
@@ -4300,6 +4392,7 @@
             btnState,
             crumbleState,
             shiftState,
+            trapState,
             gameOver,
             won,
             syncState
