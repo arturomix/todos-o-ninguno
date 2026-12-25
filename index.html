@@ -901,6 +901,8 @@
       const MAX_PLAYERS = 8;
       let netMode = false;
       let peer = null;
+      let relay = null; // camino de reserva cuando la conexión directa no se logra
+      let myNetId = '';
       let roomCode = '';
       let hostConn = null;
       let guestConns = [];
@@ -1708,6 +1710,290 @@
         return out;
       }
 
+      // ---- CAMINO DE RESERVA ----
+      // La conexión directa entre dos casas falla con muchos routers y datos móviles, y los
+      // repetidores que traía PeerJS ya no existen. Si no se logra, los mensajes pasan por un
+      // servidor MQTT público, cifrados con una clave que sale del código de la sala.
+      const PEER_OPTS = { config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }] } };
+      const RELAYS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
+      const DIRECT_WAIT = 5000;  // ventaja que se le da a la conexión directa
+      const JOIN_LIMIT = 60000;
+      const QUIET_LIMIT = 20;    // avisos de 3 s sin noticias antes de darlo por perdido
+
+      // Cliente MQTT 3.1.1 mínimo (QoS 0) que se reconecta solo
+      function mqttLink(url, topic, onMessage) {
+        const enc = new TextEncoder();
+        const str = s => { const b = enc.encode(s); return [b.length >> 8, b.length & 255, ...b]; };
+        const packet = (head, ...parts) => {
+          let size = parts.reduce((s, q) => s + q.length, 0);
+          const len = [];
+          do {
+            const d = size % 128;
+            size = Math.floor(size / 128);
+            len.push(size ? d | 128 : d);
+          } while (size);
+          const all = [[head], len, ...parts];
+          const out = new Uint8Array(all.reduce((s, q) => s + q.length, 0));
+          let at = 0;
+          all.forEach(q => { out.set(q, at); at += q.length; });
+          return out;
+        };
+        const link = { up: false };
+        let ws = null;
+        let closed = false;
+        let heard = true;
+        function connect() {
+          if (closed) return;
+          let buf = new Uint8Array(0);
+          let me;
+          try { me = ws = new WebSocket(url, 'mqtt'); } catch (e) { return; }
+          me.binaryType = 'arraybuffer';
+          heard = true;
+          me.onopen = () => me.send(packet(0x10, str('MQTT'), [4, 2, 0, 60], str('ton' + Math.random().toString(36).slice(2, 14))));
+          me.onclose = () => {
+            if (me !== ws) return;
+            link.up = false;
+            setTimeout(() => { if (me === ws) connect(); }, 2000);
+          };
+          me.onmessage = e => {
+            heard = true;
+            const add = new Uint8Array(e.data);
+            const next = new Uint8Array(buf.length + add.length);
+            next.set(buf);
+            next.set(add, buf.length);
+            buf = next;
+            while (buf.length > 1) {
+              let i = 1;
+              let size = 0;
+              let mul = 1;
+              let b;
+              do {
+                if (i >= buf.length) return;
+                b = buf[i++];
+                size += (b & 127) * mul;
+                mul *= 128;
+              } while (b & 128);
+              if (buf.length < i + size) return;
+              const kind = buf[0] >> 4;
+              const body = buf.slice(i, i + size);
+              buf = buf.slice(i + size);
+              if (kind === 2) {
+                if (body[1]) me.close();
+                else me.send(packet(0x82, [0, 1], str(topic), [0]));
+              } else if (kind === 9) {
+                link.up = body[2] < 128;
+              } else if (kind === 3) {
+                onMessage(link, body.slice(2 + body[0] * 256 + body[1]));
+              }
+            }
+          };
+        }
+        const beat = setInterval(() => {
+          if (!ws || ws.readyState !== 1) return;
+          if (!heard) { // la red cambió y el socket quedó colgado
+            const old = ws;
+            ws = null;
+            link.up = false;
+            old.close();
+            connect();
+            return;
+          }
+          heard = false;
+          ws.send(packet(0xc0));
+        }, 20000);
+        link.busy = () => !ws || ws.bufferedAmount > 20000;
+        link.publish = (to, bytes) => { if (link.up && ws.readyState === 1) ws.send(packet(0x30, str(to), bytes)); };
+        link.close = () => {
+          closed = true;
+          link.up = false;
+          clearInterval(beat);
+          const old = ws;
+          ws = null;
+          if (old) old.close();
+        };
+        connect();
+        return link;
+      }
+
+      // Une la sala con los servidores de reserva: por '/h' se le habla al host y por '/a' a los invitados
+      function openRelay(code, asHost, bye, onMessage) {
+        if (!window.crypto || !crypto.subtle) return null;
+        const enc = new TextEncoder();
+        const relay = { links: [] };
+        let closed = false;
+        let key = null;
+        let base = '';
+        let byeBytes = null;
+        const seal = async msg => {
+          // Dos decimales bastan para dibujar y el mensaje pesa la mitad
+          const text = JSON.stringify(msg, (_, v) => (typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 100) / 100 : v));
+          const iv = crypto.getRandomValues(new Uint8Array(12));
+          const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(text)));
+          const out = new Uint8Array(12 + data.length);
+          out.set(iv);
+          out.set(data, 12);
+          return out;
+        };
+        const unseal = async bytes => JSON.parse(new TextDecoder().decode(
+          await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12) }, key, bytes.slice(12))));
+        const outTopic = () => base + (asHost ? '/a' : '/h');
+        relay.send = (link, msg, skippable) => {
+          if (closed || !link.up || (skippable && (link.waiting > 2 || link.busy()))) return;
+          link.waiting++;
+          // En fila, para que lleguen en el mismo orden
+          link.out = link.out.then(() => seal(msg)).then(b => { if (!closed) link.publish(outTopic(), b); })
+            .catch(() => {}).then(() => { link.waiting--; });
+        };
+        relay.close = () => {
+          if (closed) return;
+          closed = true;
+          relay.links.forEach(l => {
+            if (byeBytes) l.publish(outTopic(), byeBytes);
+            l.close();
+          });
+        };
+        (async () => {
+          const raw = await crypto.subtle.importKey('raw', enc.encode(code), 'PBKDF2', false, ['deriveBits']);
+          const bits = new Uint8Array(await crypto.subtle.deriveBits(
+            { name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('todos-o-ninguno'), iterations: 100000 }, raw, 384));
+          base = 'ton/' + [...bits.slice(0, 16)].map(b => b.toString(16).padStart(2, '0')).join('');
+          key = await crypto.subtle.importKey('raw', bits.slice(16), 'AES-GCM', false, ['encrypt', 'decrypt']);
+          byeBytes = await seal(bye);
+          if (closed) return;
+          relay.links = RELAYS.map(url => {
+            const link = mqttLink(url, base + (asHost ? '/h' : '/a'), (l, bytes) => {
+              l.in = l.in.then(() => unseal(bytes)).then(msg => { if (!closed) onMessage(l, msg); }, () => {})
+                .catch(err => console.error(err));
+            });
+            return Object.assign(link, { in: Promise.resolve(), out: Promise.resolve(), waiting: 0 });
+          });
+        })().catch(err => console.error(err));
+        return relay;
+      }
+
+      // Imita la conexión de PeerJS, para que el resto del juego no note la diferencia
+      function relayConn(id, link, post) {
+        const on = {};
+        return {
+          relay: true,
+          peer: id,
+          link,
+          open: false,
+          quiet: 0,
+          on(name, fn) { (on[name] = on[name] || []).push(fn); },
+          emit(name, data) { (on[name] || []).forEach(fn => fn(data)); },
+          send(msg) { if (this.open) post(msg); },
+          close() {
+            if (!this.open) return;
+            this.open = false;
+            this.emit('close');
+          }
+        };
+      }
+
+      // Host: escucha en los servidores de reserva y admite a quien no pudo entrar directo
+      function hostRelay(code, admit) {
+        const conns = new Map();
+        const drop = conn => { conns.delete(conn.peer); conn.close(); };
+        const r = openRelay(code, true, { m: { type: '_bye' } }, (link, { f, m }) => {
+          if (!f || !m) return;
+          const tell = msg => r.send(link, { to: f, m: msg });
+          const conn = conns.get(f);
+          if (conn) conn.quiet = 0;
+          if (m.type === '_hi') {
+            tell({ type: '_here', at: m.at });
+          } else if (m.type === '_join') {
+            tell({ type: '_ok' });
+            if (conn) return;
+            const fresh = relayConn(f, link, tell);
+            conns.set(f, fresh);
+            admit(fresh);
+            fresh.open = true;
+            fresh.emit('open');
+          } else if (!conn) {
+            if (m.type !== '_bye') tell({ type: '_bye' });
+          } else if (m.type === '_ping') {
+            tell({ type: '_here', run: !inMenu, map, lv });
+          } else if (m.type === '_bye') {
+            drop(conn);
+          } else {
+            conn.emit('data', m);
+          }
+        });
+        if (!r) return null;
+        const beat = setInterval(() => {
+          [...conns.values()].forEach(c => { if (!c.open || ++c.quiet > QUIET_LIMIT) drop(c); });
+        }, 3000);
+        const close = r.close;
+        r.close = () => { clearInterval(beat); close(); };
+        r.toAll = msg => {
+          new Set([...conns.values()].filter(c => c.open).map(c => c.link))
+            .forEach(link => r.send(link, { m: msg }, msg.type === 'state'));
+        };
+        return r;
+      }
+
+      // Invitado: busca al host en los servidores de reserva. join() entra por ahí
+      function guestRelay(code, onFound, onConn) {
+        const id = 'r' + Math.random().toString(36).slice(2, 12);
+        let found = null;
+        let joining = false;
+        let tries = 0;
+        let conn = null;
+        const r = openRelay(code, false, { f: id, m: { type: '_bye' } }, (link, { to, m }) => {
+          if (!m || (to && to !== id)) return;
+          if (conn) {
+            if (link !== conn.link) return;
+            conn.quiet = 0;
+            if (m.type === '_bye') conn.close();
+            else if (m.type === '_here') {
+              // Por si un aviso se perdió durante un corte
+              if (m.run !== undefined && m.run !== gameRunning) conn.emit('data', { type: m.run ? 'start' : 'menu', map: m.map, lv: m.lv });
+            } else if (m.type !== '_ok') conn.emit('data', m);
+          } else if (m.type === '_here') {
+            // Media de lo que tarda cada servidor en ir y volver, para entrar por el más rápido
+            const trip = Date.now() - (m.at || 0);
+            link.trip = link.trip ? (link.trip + trip) / 2 : trip;
+            if (joining) return;
+            if (!found) onFound();
+            if (!found || link.trip < found.trip) found = link;
+          } else if (m.type === '_ok' && joining && link === found) {
+            conn = relayConn(id, link, msg => r.send(link, { f: id, m: msg }));
+            onConn(conn);
+            conn.open = true;
+            conn.emit('open');
+          }
+        });
+        if (!r) return null;
+        const tell = (link, type) => r.send(link, { f: id, m: { type, at: Date.now() } });
+        const beat = setInterval(() => {
+          if (conn) {
+            lastSentInput = ''; // repite las teclas por si se perdió la última
+            tell(conn.link, '_ping');
+            if (++conn.quiet > QUIET_LIMIT * 2) conn.close();
+          } else if (joining) {
+            tell(found, '_join');
+            // Si ese servidor deja de contestar, se vuelve a buscar
+            if (++tries > 6) {
+              tries = 0;
+              joining = false;
+              found = null;
+            }
+          } else {
+            r.links.forEach(l => tell(l, '_hi'));
+          }
+        }, 1500);
+        const close = r.close;
+        r.close = () => { clearInterval(beat); close(); };
+        r.found = () => !!found;
+        r.join = () => {
+          if (joining || !found) return;
+          joining = true;
+          tell(found, '_join');
+        };
+        return r;
+      }
+
       function setNetUI(active, codeText, msg) {
         netMode = active;
         netIdle.classList.toggle('hidden', active);
@@ -1729,8 +2015,9 @@
 
       function broadcast(msg) {
         guestConns.forEach(c => {
-          if (c && c.open) c.send(msg);
+          if (c && c.open && !c.relay) c.send(msg);
         });
+        if (relay && relay.toAll) relay.toAll(msg); // un solo envío para todos los de la reserva
       }
 
       function broadcastLobby() {
@@ -1756,8 +2043,10 @@
 
       function leaveRoom(msg = `Saliste de la sala. ${NET_HELP}`) {
         const oldPeer = peer;
+        const oldRelay = relay;
         // Primero se olvida la conexión, para que sus eventos de cierre no vuelvan a entrar aquí
         peer = null;
+        relay = null;
         hostConn = null;
         guestConns = [];
         peerSlots = [];
@@ -1773,6 +2062,7 @@
         setBanner('');
         if (!inMenu) goToMenu();
         setPlayerCount(2);
+        if (oldRelay) oldRelay.close();
         try { if (oldPeer) oldPeer.destroy(); } catch (e) {}
       }
 
@@ -1786,14 +2076,14 @@
         setNetUI(true, roomCode, 'Creando sala...');
         syncHostFlagPermission();
         try {
-          peer = new Peer(PEER_PREFIX + roomCode);
+          peer = new Peer(PEER_PREFIX + roomCode, PEER_OPTS);
         } catch (err) {
           leaveRoom('El multijugador online está bloqueado en esta vista previa. Abre el archivo HTML directamente en tu navegador para jugar con amigos.');
           return;
         }
         const me = peer;
         let opened = false;
-        peer.on('open', () => {
+        const openRoom = () => {
           if (peer !== me || opened) return; // también salta al reconectar
           opened = true;
           peerSlots = [{
@@ -1805,8 +2095,9 @@
           mySlotIndex = 0;
           setNetUI(true, roomCode, `Sala lista. Comparte el código ${roomCode} con tus amigos.`);
           updateLobby();
-        });
-        peer.on('connection', conn => {
+        };
+        peer.on('open', openRoom);
+        const admit = conn => {
           conn.on('open', () => {
             if (peer !== me) return;
             if (peerSlots.length >= MAX_PLAYERS) {
@@ -1850,7 +2141,9 @@
             }
             broadcastLobby();
           });
-        });
+        };
+        peer.on('connection', admit);
+        relay = hostRelay(roomCode, admit);
         // Perder el servidor de códigos no corta a los que ya están dentro:
         // la sala sigue y se reintenta para que pueda entrar más gente.
         peer.on('disconnected', () => {
@@ -1861,7 +2154,21 @@
         });
         peer.on('error', err => {
           if (peer !== me || opened) return;
-          leaveRoom('Error de conexión al crear la sala (' + (err.type || 'red') + ').');
+          const fail = () => leaveRoom('Error de conexión al crear la sala (' + (err.type || 'red') + ').');
+          if (err.type === 'unavailable-id' || !relay) {
+            fail();
+            return;
+          }
+          // Sin el servidor de códigos, la sala aún puede abrirse por la reserva
+          let tries = 0;
+          const wait = setInterval(() => {
+            const gone = peer !== me || opened;
+            const ready = !gone && relay.links.some(l => l.up);
+            if (!gone && !ready && ++tries < 20) return;
+            clearInterval(wait);
+            if (ready) openRoom();
+            else if (!gone) fail();
+          }, 500);
         });
       });
 
@@ -1880,28 +2187,37 @@
         setNetUI(true, code, `Conectando a la sala ${code}...`);
         syncHostFlagPermission();
         try {
-          peer = new Peer();
+          peer = new Peer(PEER_OPTS);
         } catch (err) {
           leaveRoom('El multijugador online está bloqueado en esta vista previa. Abre el archivo HTML directamente en tu navegador para jugar con amigos.');
           return;
         }
         const me = peer;
+        const startedAt = Date.now();
         let joined = false;
-        setTimeout(() => {
-          if (peer === me && !joined) leaveRoom(`No se pudo conectar con la sala ${code}. Revisa tu conexión y prueba otra vez.`);
-        }, 20000);
-        peer.on('open', () => {
-          if (peer !== me) return;
-          const conn = peer.connect(PEER_PREFIX + code, { reliable: true });
-          hostConn = conn;
+        let serverSeen = false;
+        const useConn = conn => {
           conn.on('open', () => {
-            if (peer !== me) return;
+            if (peer !== me || joined) {
+              conn.close();
+              return;
+            }
             joined = true;
+            clearInterval(search);
+            hostConn = conn;
+            myNetId = conn.relay ? conn.peer : me.id;
+            // Se queda un solo camino abierto
+            if (conn.relay) {
+              me.destroy();
+            } else if (relay) {
+              relay.close();
+              relay = null;
+            }
             setNetUI(true, code, `Conectado a la sala ${code}. Esperando al host.`);
             sendProfile();
           });
           conn.on('data', data => {
-            if (!data || peer !== me) return;
+            if (!data || peer !== me || hostConn !== conn) return;
             if (data.type === 'full') {
               leaveRoom('La sala está llena (máx. 8 jugadores).');
             } else if (data.type === 'lobby') {
@@ -1913,10 +2229,10 @@
               }
               if (data.slots.length !== peerSlots.length) R = [];
               peerSlots = data.slots.map(s => ({ ...s, input: { l: 0, r: 0, u: 0 } }));
-              mySlotIndex = Math.max(0, peerSlots.findIndex(s => s.id === peer.id));
+              mySlotIndex = Math.max(0, peerSlots.findIndex(s => s.id === myNetId));
               n = Math.max(2, peerSlots.length);
               peerSlots.forEach((s, i) => { sk[i] = s.skin; });
-              if (!skinPicked && peerSlots[mySlotIndex].id === peer.id) {
+              if (!skinPicked && peerSlots[mySlotIndex].id === myNetId) {
                 mySkin = peerSlots[mySlotIndex].skin;
                 markMySkin();
               }
@@ -1940,6 +2256,16 @@
               const jump = map !== data.map || lv !== data.lv || !p[0] || Math.abs(p[0].x - data.p[0].x) > 300;
               if (map !== data.map || lv !== data.lv) setLevel(data.map, data.lv);
               T = data.T;
+              // Por la reserva los datos llegan a tirones: se suaviza el movimiento en step()
+              if (conn.relay && !jump) {
+                data.p.forEach((a, i) => {
+                  const b = p[i];
+                  if (!b || Math.hypot(a.x - b.x, a.y - b.y) > 90) return;
+                  a.to = [a.x, a.y];
+                  a.x = b.x;
+                  a.y = b.y;
+                });
+              }
               p = data.p;
               if (jump) {
                 R = [];
@@ -1965,14 +2291,47 @@
             }
           });
           conn.on('close', () => {
-            if (peer === me) leaveRoom('El host cerró la sala o se perdió la conexión.');
+            if (peer === me && hostConn === conn) leaveRoom('El host cerró la sala o se perdió la conexión.');
           });
+        };
+        let direct = null;
+        let directAt = 0;
+        const tryDirect = () => {
+          if (joined || peer !== me || !me.open) return;
+          if (direct) direct.close();
+          directAt = Date.now();
+          direct = me.connect(PEER_PREFIX + code, { reliable: true });
+          if (direct) useConn(direct);
+        };
+        relay = guestRelay(code, () => {
+          if (peer === me && !joined) netStatus.textContent = `Sala ${code} encontrada. Entrando...`;
+        }, useConn);
+        const search = setInterval(() => {
+          if (peer !== me || joined) {
+            clearInterval(search);
+            return;
+          }
+          const waited = Date.now() - startedAt;
+          if (me.disconnected && !me.destroyed) me.reconnect();
+          const online = serverSeen || (relay && relay.links.some(l => l.up));
+          if (relay && relay.found() && waited > DIRECT_WAIT) relay.join();
+          if (Date.now() - directAt > 15000) tryDirect();
+          if (waited > 15000 && !online) {
+            leaveRoom('No hay conexión con el servidor de salas. Revisa tu internet y prueba otra vez.');
+          } else if (waited > JOIN_LIMIT) {
+            leaveRoom(`No se pudo entrar en la sala ${code}. Revisa el código y que quien la creó tenga el juego abierto en pantalla.`);
+          } else if (waited > 9000 && !(relay && relay.found())) {
+            netStatus.textContent = `Buscando la sala ${code}... Revisa el código y que quien la creó tenga el juego abierto en pantalla.`;
+          }
+        }, 500);
+        peer.on('open', () => {
+          serverSeen = true;
+          tryDirect();
         });
+        // Los fallos de la conexión directa no cortan la búsqueda: se reintenta y queda la reserva
         peer.on('error', err => {
           if (peer !== me || joined) return;
-          leaveRoom(err.type === 'peer-unavailable'
-            ? `No existe la sala ${code}. Revisa el código.`
-            : `No se pudo conectar (${err.type || 'red'}).`);
+          if (err.type === 'peer-unavailable') directAt = Date.now() - 11000;
         });
       });
 
@@ -2259,6 +2618,11 @@
         if (netMode && !isHost) {
           // El invitado solo envía su entrada al host y mueve su propia cámara
           sendInput();
+          p.forEach(a => {
+            if (!a.to) return;
+            a.x += (a.to[0] - a.x) * 0.35;
+            a.y += (a.to[1] - a.y) * 0.35;
+          });
           followCam();
           return;
         }
