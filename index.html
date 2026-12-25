@@ -84,6 +84,22 @@
       display: block;
     }
 
+    .hero-mute {
+      position: absolute;
+      top: calc(12px + env(safe-area-inset-top, 0px));
+      right: calc(12px + env(safe-area-inset-right, 0px));
+      z-index: 2;
+      width: 46px;
+      height: 44px;
+      padding: 0;
+      font-size: 1.2rem;
+      background: #fff;
+      border: 3px solid var(--ink);
+      border-radius: 14px;
+      box-shadow: 0 4px 0 var(--ink);
+      cursor: pointer;
+    }
+
     .hero-text {
       position: relative;
       padding: calc(18px + env(safe-area-inset-top, 0px)) 16px 0;
@@ -99,6 +115,11 @@
         3px 0 0 var(--ink), -3px 0 0 var(--ink), 0 3px 0 var(--ink), 0 -3px 0 var(--ink),
         2px 2px 0 var(--ink), -2px 2px 0 var(--ink), 2px -2px 0 var(--ink), -2px -2px 0 var(--ink),
         0 7px 0 var(--ink), 2px 6px 0 var(--ink), -2px 6px 0 var(--ink);
+    }
+
+    @media (max-width: 480px) {
+      .hero-text { padding-left: 10px; padding-right: 64px; }
+      .hero-text h1 { font-size: min(2.2rem, 9.4vw); }
     }
 
     .subtitle {
@@ -766,6 +787,7 @@
     <section id="menu-screen" aria-label="Menú principal">
       <header class="hero">
         <canvas id="hero" aria-hidden="true"></canvas>
+        <button class="mute-btn hero-mute" type="button" aria-label="Sonido" title="Sonido">🔊</button>
         <div class="hero-text">
           <h1>Todos o ninguno</h1>
           <p class="subtitle">Van atados con una cuerda: llegan todos a la bandera o no llega ninguno.</p>
@@ -843,6 +865,7 @@
         <div class="hud-top-center">
           <button id="menu-btn" class="hud-menu-btn" type="button" aria-label="Volver al menú" title="Menú">☰</button>
           <button id="hud-reset-btn" class="hud-reset-btn" type="button" aria-label="Reiniciar nivel" title="Reiniciar nivel">↻ Reiniciar</button>
+          <button class="hud-menu-btn mute-btn" type="button" aria-label="Sonido" title="Sonido">🔊</button>
         </div>
 
         <button id="use-btn" class="hidden" type="button" aria-label="Usar poder (E)" style="position:absolute;right:12px;top:45%;z-index:11;width:64px;height:64px;border-radius:50%;border:3px solid var(--ink);background:#ffc83d;font-size:28px;touch-action:none">✨</button>
@@ -929,7 +952,7 @@
       let lastSentInput = '';
       let inMenu = true;
       let isHost = true;
-      const VERSION = 6; // sube cuando cambia lo que se mandan los jugadores
+      const VERSION = 7; // sube cuando cambia lo que se mandan los jugadores
       const NET_HELP = 'Crea una sala y comparte el código, o escribe el que te pasaron.';
       let playerName = 'Jugador 1';
       let flagSelect = null;
@@ -1116,102 +1139,103 @@
       // Cada nivel es una lista de retos puestos uno detrás de otro (están en makeLevel).
       // Para cambiar un nivel basta con cambiar su lista.
       const FLOOR = 300;
+      // 'sube' y 'baja' son mapas en vertical: sus listas son salas, y están en makeTall.
       const ROUTES = [
         [ // Pradera
           ['Primeros pasos', 'relevo resorte estrellas'],
-          ['La caja perdida', 'cajaMuro hueco globos'],
-          ['Colina arriba', 'montana doble llave'],
-          ['Luz roja, luz verde', 'semaforo muro estrellas puente'],
-          ['Un puente de caja', 'cajaPozo globos relevoAlto resorte'],
-          ['El ascensor del granjero', 'ascensor puas suma flotante'],
-          ['Arriba y abajo', 'relevoAlto cajaBoton zigzag estrellas sierra'],
-          ['Picnic accidentado', 'patrulla globos cajaPozo doble montana'],
-          ['Cuidado donde pisas', 'trampa semaforo cajaMuro orden pinchos'],
-          ['La gran excursión', 'botonAlto estrellas huida ascensor cajaPozo resorte']
+          ['La caja pesada', 'cajaMuro murallon globos'],
+          ['El granero', 'repisas muroAlto cajon lianas', 'sube'],
+          ['Luz roja, luz verde', 'semaforo rescate relevoAlto puente'],
+          ['El pozo viejo', 'caida doble quiebra', 'baja'],
+          ['Te subo, me subes', 'teSubo flotante equilibrio'],
+          ['La torre del molino', 'repisas viento balancin clave muroAlto', 'sube'],
+          ['Picnic accidentado', 'foso catapulta huida'],
+          ['La mina', 'colgado peso monstruo rayos', 'baja'],
+          ['La gran excursión', 'separados pila contrarreloj huida memoria']
         ],
         [ // Atardecer
           ['Viento a favor', 'ventilador relevo escalera'],
-          ['El montacargas', 'montacargas puente estrellas'],
-          ['Feria de globos', 'globos cajaBoton liana'],
-          ['Equipaje pesado', 'cajaMuro montacargas flotante doble'],
-          ['El jardín colgante', 'liana llave escalera cajaPozo'],
-          ['Hora punta', 'semaforo ventilador botonAlto patrulla'],
-          ['Vuelo sin motor', 'fantasma ventilador suma estrellas muro'],
-          ['Azoteas', 'ascensor zigzag relevoAlto montacargas fragil'],
-          ['La hora dorada', 'orden torre cinta globos cajaBoton'],
-          ['Último tren', 'huida montacargas llave semaforo cajaPozo escalera']
+          ['Globos al cielo', 'repisas globos muroAlto moviles', 'sube'],
+          ['El montacargas', 'montacargas cajaBoton catapulta'],
+          ['Cuesta abajo', 'quiebra colgado caida', 'baja'],
+          ['Equipaje pesado', 'murallon rescate foso'],
+          ['Hora punta', 'semaforo contrarreloj teSubo'],
+          ['Azoteas', 'moviles trampilla fantasmas balancin cajon', 'sube'],
+          ['Vuelo sin motor', 'fantasma equilibrio puenteVivo huida'],
+          ['La hora dorada', 'pozos rayos peso doble', 'baja'],
+          ['Último tren', 'huida separados memoria pila escalera']
         ],
         [ // Costa
           ['Todos a la balsa', 'balsa relevo estrellas'],
-          ['¡Que viene la ola!', 'huida resorte cajaMuro'],
-          ['El muelle roto', 'puente globos balsa'],
-          ['Cinta de equipajes', 'cinta cajaPozo balsa doble'],
-          ['El tesoro', 'llave pinchos ascensor relevoAlto'],
-          ['Marea alta', 'balsa montacargas suma patrulla'],
-          ['Puerto con prisa', 'cajaBoton cinta estrellas huida hueco'],
-          ['Faro lejano', 'ventilador balsa semaforo llave muro'],
-          ['Contrabando', 'cajaPozo fragil botonAlto cinta orden'],
-          ['Tormenta', 'goteras balsa huida cajaMuro globos doble']
+          ['¡Que viene la ola!', 'resorte huida cajaMuro'],
+          ['Bajo el muelle', 'caida doble colgado', 'baja'],
+          ['Cinta de equipajes', 'cinta foso balsa doble'],
+          ['El faro', 'lianas elevador muroAlto lava', 'sube'],
+          ['El tesoro', 'rescate puenteVivo catapulta'],
+          ['Marea alta', 'balsa teSubo memoria huida'],
+          ['Cueva submarina', 'quiebra pozos monstruo', 'baja'],
+          ['Acantilado', 'cajon trampilla globos balancin torreta', 'sube'],
+          ['Tormenta', 'goteras separados murallon huida contrarreloj']
         ],
         [ // Volcán
-          ['Corre, corre', 'puente huida relevo'],
-          ['Llueven piedras', 'goteras cajaMuro resorte'],
-          ['La cueva', 'cueva estrellas torre'],
-          ['Puente de ceniza', 'fragil ascensor goteras doble'],
-          ['La llave caliente', 'torre llave huida cajaBoton'],
-          ['Sierras al rojo', 'sierra cajaPozo cueva globos'],
-          ['Respiradero', 'ventilador goteras relevoAlto estrellas fragil'],
-          ['Mina abandonada', 'cueva cajaMuro montacargas orden patrulla'],
-          ['Suelo traidor', 'trampa huida botonAlto cajaPozo sierra'],
-          ['Erupción', 'goteras cueva ascensor huida llave zigzag']
+          ['Corre, corre', 'puente relevo huida'],
+          ['Al cráter', 'quiebra doble monstruo', 'baja'],
+          ['La cueva', 'cueva estrellas murallon'],
+          ['Que sube la lava', 'repisas lava balancin', 'sube'],
+          ['Puente de ceniza', 'fragil goteras catapulta rescate'],
+          ['Respiradero', 'rayos peso caida colgado', 'baja'],
+          ['Mina abandonada', 'cueva foso equilibrio huida'],
+          ['Sierras al rojo', 'sierra teSubo contrarreloj memoria'],
+          ['Chimenea', 'viento fantasmas cajon lava muroAlto', 'sube'],
+          ['Erupción', 'goteras huida pila separados huida']
         ],
         [ // Hielo
           ['Patinaje', 'patrulla cajaMuro globos'],
-          ['Carámbanos', 'goteras relevo ventilador'],
-          ['Ahora sí, ahora no', 'fantasma estrellas cueva'],
-          ['La caja que resbala', 'cajaBoton puente muro goteras'],
-          ['Avalancha', 'huida ascensor doble resorte'],
-          ['El palacio helado', 'montacargas llave fantasma relevoAlto'],
-          ['Quietos o al frío', 'semaforo cueva cajaPozo globos escalera'],
-          ['Lago partido', 'balsa goteras suma patrulla estrellas'],
-          ['Trineo sin freno', 'cinta fantasma cajaMuro botonAlto hueco'],
-          ['La cumbre blanca', 'montana huida ascensor cajaPozo fantasma llave']
+          ['Carámbanos', 'goteras relevo catapulta'],
+          ['Pared helada', 'repisas cajon moviles muroAlto', 'sube'],
+          ['La caja que resbala', 'cajaBoton murallon ventilador'],
+          ['La grieta', 'caida colgado quiebra peso', 'baja'],
+          ['El palacio helado', 'semaforo puenteVivo llave equilibrio'],
+          ['Glaciar', 'elevador fantasmas clave balancin trampilla', 'sube'],
+          ['Avalancha', 'rescate huida foso'],
+          ['Bajo cero', 'pozos monstruo rayos doble', 'baja'],
+          ['La cumbre blanca', 'montana teSubo memoria huida pila']
         ],
         [ // Espacio
           ['Primer portal', 'portal estrellas relevo'],
-          ['Rayos y truenos', 'rayos ascensor globos'],
-          ['Plataformas fantasma', 'fantasma cajaBoton portal'],
-          ['Estación en obras', 'cajaMuro rayos montacargas doble'],
-          ['Paseo lunar', 'flotante portal llave semaforo'],
-          ['Carga espacial', 'cajaPozo ventilador portal relevoAlto'],
-          ['Zona láser', 'rayos fantasma suma ascensor balsa'],
-          ['Lluvia de meteoros', 'goteras estrellas portal muro rayos'],
-          ['Agujero negro', 'huida portal cajaBoton orden globos'],
-          ['Llamada a la Tierra', 'ascensor rayos cajaPozo fantasma portal llave']
+          ['Despegue', 'globos muroAlto moviles repisas', 'sube'],
+          ['Rayos y truenos', 'rayos cajaBoton murallon'],
+          ['Caída libre', 'caida rayos doble caida', 'baja'],
+          ['Estación en obras', 'cajaMuro portal contrarreloj catapulta'],
+          ['Zona láser', 'fantasma rescate rayos teSubo'],
+          ['Agujero negro', 'monstruo pozos peso', 'baja'],
+          ['Paseo lunar', 'flotante equilibrio foso portal'],
+          ['Ascensor espacial', 'elevador viento clave fantasmas lava', 'sube'],
+          ['Llamada a la Tierra', 'separados rayos huida memoria puenteVivo']
         ],
         [ // Jungla
           ['De liana en liana', 'liana relevo globos'],
-          ['Cocos', 'goteras llave cajaMuro'],
-          ['El templo', 'ascensor torre estrellas'],
-          ['Río bravo', 'balsa liana cajaBoton patrulla'],
-          ['Trampas antiguas', 'trampa cueva botonAlto liana'],
-          ['La gran piedra', 'huida montana relevoAlto globos'],
-          ['Ruinas', 'cajaPozo torre orden goteras muro'],
-          ['Copas de los árboles', 'escalera montacargas liana estrellas doble'],
-          ['El ídolo dorado', 'llave trampa huida cajaMuro zigzag'],
-          ['Corazón de la jungla', 'torre cajaPozo goteras ascensor semaforo liana']
+          ['Cocos', 'goteras llave foso'],
+          ['El gran árbol', 'lianas muroAlto globos cajon', 'sube'],
+          ['Río bravo', 'balsa catapulta rescate'],
+          ['Trampas antiguas', 'trampa cueva murallon contrarreloj'],
+          ['El cenote', 'colgado quiebra caida doble', 'baja'],
+          ['La gran piedra', 'huida teSubo memoria'],
+          ['Copas de los árboles', 'trampilla lianas torreta balancin lava', 'sube'],
+          ['Templo hundido', 'peso pozos monstruo rayos', 'baja'],
+          ['Corazón de la jungla', 'torre pila huida separados equilibrio']
         ],
         [ // Noche
           ['Contar estrellas', 'estrellas relevo resorte'],
-          ['Sin hacer ruido', 'semaforo llave puente'],
-          ['La casa encantada', 'cueva fantasma cajaMuro'],
-          ['Farolas', 'rayos globos cajaPozo doble'],
-          ['El desván', 'relevoAlto ascensor estrellas trampa'],
-          ['Sonámbulos', 'semaforo zigzag cajaBoton cueva'],
-          ['Pasadizo secreto', 'portal muro rayos llave fragil'],
-          ['Búhos', 'ventilador botonAlto patrulla estrellas suma'],
-          ['Medianoche', 'huida fantasma cajaPozo orden cueva'],
-          ['Hasta el amanecer', 'llave semaforo ascensor rayos globos cajaMuro']
+          ['Sin hacer ruido', 'semaforo llave catapulta'],
+          ['El sótano', 'doble quiebra colgado', 'baja'],
+          ['La casa encantada', 'cueva fantasma teSubo'],
+          ['El desván', 'repisas elevador cajon fantasmas', 'sube'],
+          ['Farolas', 'rayos murallon rescate'],
+          ['Sonámbulos', 'puenteVivo semaforo equilibrio huida'],
+          ['Campanario', 'viento balancin clave torreta muroAlto', 'sube'],
+          ['Medianoche', 'pozos peso caida monstruo', 'baja'],
+          ['Hasta el amanecer', 'foso separados contrarreloj huida memoria']
         ]
       ];
       // La carrera tiene sus propias pistas: nada de puertas ni esperas, y siempre algún atajo
@@ -1226,7 +1250,316 @@
         'cueva atajo rayos turbo fantasma dobleRuta patrulla trampolines semaforo esquiva resorte escalera'
       ].map(q => q.split(' '));
 
+      const EMPTY = ['crumble', 'shift', 'traps', 'vines', 'springs', 'fans', 'belts', 'drops', 'beams', 'stars', 'lifts', 'crates', 'portals', 'lights', 'chases', 'bounces', 'pads', 'calls', 'flips', 'floods', 'loose'];
+
+      // ---- MAPAS EN VERTICAL ----
+      // Salas apiladas. Dentro de cada una, `u` va de izquierda a derecha y `y` es la altura
+      // sobre su suelo; una sala sí y otra no se dibuja del revés. Al subir se entra por el
+      // hueco de la izquierda y se sale por el de arriba a la derecha; al bajar, al contrario.
+      function makeTall(m, n, [nombre, lista, sentido]) {
+        const build = start => {
+          let semilla = (m + 1) * 6151 + (n + 1) * 92821;
+          const azar = (a, b) => {
+            semilla = (semilla * 48271) % 2147483647;
+            return a + Math.floor(semilla / 2147483647 * (b - a + 1));
+          };
+          const facil = n < 4;
+          const W = 760;
+          const L = Object.fromEntries(EMPTY.map(q => [q, []]));
+          Object.assign(L, { b: [], l: [], k: [], s: [], m: [], gates: [], buttons: [], parts: [], spots: [], boxSpots: [], blink: {}, live: {} });
+          let F = start;
+          let turn = false;
+          const X = (u, w = 0) => (turn ? W - u - w : u);
+          const bl = (u, y, w, h = 24) => L.b.push([X(u, w), F - y, w, h]);
+          const lg = (u, y, w) => L.l.push([X(u, w), F - y, w]) - 1;
+          const sp = (u, y = 0) => L.k.push([X(u, 27), F - y]);
+          const saw = (u, y, ax, ay, v = 0.022, r = 13) => L.s.push([X(u), F - y, ax, ay, v, r]);
+          const mov = (u, y, w, ax, ay, v, ph = 0) => L.m.push([X(u, w), F - y, w, 16, ax, ay, v, ph]);
+          const vine = (u, y0, y1) => L.vines.push([X(u), F - y1, F - y0]);
+          const btn = (u, gi, y = 0) => L.buttons.push({ x: X(u), y: F - y, gateIdx: gi });
+          const call = (u, y, what) => L.calls.push({ x: X(u), y: F - y, ...what });
+          const hatch = (u, y, w, mode, more) => L.gates.push({ x: X(u, w), y: F - y, w, h: 18, maxOpen: w, mode, lie: 1, to: turn ? -1 : 1, ...more }) - 1;
+          const loose = (y0, y1, u = 185, y = 0) => L.loose.push([-400, F - y1, W + 800, y1 - y0, X(u), F - y]);
+          const crate = (u, y, more) => {
+            const q = { x: X(u), y: F - y, free: 1, ...more };
+            if (turn && (q.min !== undefined || q.max !== undefined)) [q.min, q.max] = [W - q.max, W - q.min];
+            L.crates.push(q);
+          };
+          // Última repisa antes del hueco de arriba, dejando sitio para pasar a su lado
+          const T = h => lg(650, h - 80, 70);
+
+          const SUBE = {
+            repisas() {
+              lg(250, 78, 110);
+              const j = lg(470, 158, 110);
+              if (!facil) { saw(415, 150, 0, 56); L.crumble.push(j); }
+              T(300);
+              return 300;
+            },
+            muroAlto() { // uno encima de otro y saltar a la vez
+              T(246);
+              if (!facil) { sp(690); saw(500, 60, 70, 0); }
+              return 246;
+            },
+            cajon() { // la caja grande, entre varios, y encima la torre humana
+              crate(320, 0, { r: 30, need: 2, min: 212, max: 562 });
+              T(306);
+              return 306;
+            },
+            lianas() {
+              vine(250, 0, 172);
+              lg(284, 150, 100);
+              vine(506, 130, 292);
+              if (!facil) saw(440, 215, 0, 50);
+              T(330);
+              return 330;
+            },
+            viento() { // el ventilador solo sopla mientras alguien pisa
+              const id = 'v' + L.fans.length;
+              L.fans.push([X(300, 110), 110, F - 292, F, id]);
+              lg(440, 215, 280);
+              call(210, 0, { fan: id });
+              call(510, 215, { fan: id });
+              if (!facil) saw(355, 150, 80, 0, 0.018);
+              hatch(590, 300, 130, 'all', { area: [X(440, 280), F - 215, 280] });
+              loose(0, 290);
+              return 300;
+            },
+            elevador() { // te subo, me subes
+              const i = L.lifts.push([X(300, 112), F - 6, 112, 209]) - 1;
+              lg(424, 215, 296);
+              call(210, 0, { lift: i });
+              call(500, 215, { lift: i });
+              if (!facil) saw(356, 140, 95, 0, 0.016);
+              hatch(590, 300, 130, 'all', { area: [X(424, 296), F - 215, 296] });
+              loose(0, 290);
+              return 300;
+            },
+            balancin() { // uno cae en una punta y el otro sale volando
+              L.flips.push([X(520), F]);
+              if (turn) L.flips[L.flips.length - 1].push(-1);
+              lg(330, 95, 90);
+              T(300);
+              return 300;
+            },
+            fantasmas() {
+              L.blink[lg(250, 80, 104)] = [250, 185, 0];
+              L.blink[lg(470, 160, 104)] = [250, 185, 110];
+              T(300);
+              return 300;
+            },
+            globos() {
+              [[232, 60], [344, 128], [456, 196]].forEach(([u, y]) => L.bounces.push([X(u), F - y]));
+              if (!facil) [330, 390, 450, 510].forEach(u => sp(u));
+              T(330);
+              return 330;
+            },
+            trampilla() { // uno la aguanta desde abajo y luego otro desde arriba
+              lg(250, 78, 110);
+              lg(470, 158, 110);
+              T(300);
+              const gi = hatch(590, 300, 130, 'hold');
+              btn(420, gi);
+              btn(520, gi, 300);
+              loose(0, 435);
+              return 300;
+            },
+            moviles() {
+              mov(250, 88, 96, 0, 42, 0.02);
+              mov(470, 176, 96, 0, 46, 0.023, 2);
+              if (!facil) saw(408, 190, 0, 50, 0.026);
+              T(300);
+              return 300;
+            },
+            torreta() { // sostener a alguien en alto bajo el sensor, que se mueve
+              lg(400, 80, 84);
+              lg(520, 158, 84);
+              T(300);
+              hatch(590, 300, 130, 'tower', { sx: X(290), sy: F, ax: facil ? 30 : 62 });
+              return 300;
+            },
+            clave() { // repetir la secuencia de luces
+              lg(420, 82, 84);
+              lg(530, 158, 84);
+              T(300);
+              const gi = hatch(590, 300, 130, 'memo', { seed: azar(0, 900), len: facil ? 3 : 4 });
+              [200, 262, 324, 386].forEach(u => btn(u, gi));
+              return 300;
+            },
+            lava() { // algo sube desde abajo: no se puede parar
+              const us = [230, 420, 590, 410, 220, 60, 250, 470];
+              us.forEach((u, i) => {
+                const j = lg(u, 76 * (i + 1), 116);
+                if (n > 6 && i === 4) L.crumble.push(j);
+              });
+              if (!facil) saw(390, 270, 0, 70, 0.02);
+              T(700 + 48);
+              L.floods.push({ dir: 1, at: F - 40, from: F + 130, to: F - 660, v: 0.45 + n * 0.02 });
+              return 748;
+            }
+          };
+
+          const BAJA = {
+            caida() { // en paracaídas, esquivando
+              const rows = facil ? [[40, 100], [300, 150], [40, 230], [420, 150]] : [[40, 100], [290, 160], [40, 200], [430, 160], [190, 160]];
+              const h = 260 + rows.length * 165;
+              rows.forEach(([u, w], i) => {
+                const y = h - 220 - i * 165;
+                bl(u, y, w);
+                for (let q = u + 4; q < u + w - 20; q += 30) sp(q, y);
+              });
+              if (!facil) saw(600, h - 460, 60, 0, 0.018);
+              L.glide.push([F - h - 30, F - 60]);
+              bl(40, 0, 550);
+              return h;
+            },
+            doble() { // uno arriba y otro abajo, los dos botones a la vez
+              lg(330, 164, 110);
+              const gi = hatch(590, 0, 130, 'duo');
+              btn(392, gi, 164);
+              btn(300, gi);
+              if (!facil) saw(520, 70, 0, 55);
+              bl(40, 0, 550);
+              return 262;
+            },
+            colgado() { // bajar a por la llave colgado de la cuerda
+              const w = 140;
+              bl(40, 0, 260, 230);
+              bl(300 + w, 0, 150, 230);
+              bl(300, -206, w, 24);
+              for (let q = 302; q < 300 + w - 24; q += 28) sp(q, -206);
+              const gi = L.gates.length;
+              L.stars.push([X(323), F + 112, gi, 1]);
+              if (!facil) L.stars.push([X(300 + w - 23), F + 112, gi, 1]);
+              hatch(590, 0, 130, 'stars');
+              L.extra = 230;
+              return 250;
+            },
+            peso() { // la plataforma solo baja con todos y la carga
+              crate(330, 0, { min: 205, max: 680 });
+              if (!facil) crate(250, 0, { min: 205, max: 680 });
+              L.lifts.push([X(592, 126), F, 126, -140, facil ? 1 : 2]);
+              bl(40, 0, 550);
+              return 262;
+            },
+            quiebra() { // el suelo se rompe: mirar dónde se cae
+              const rows = facil ? 3 : 4;
+              for (let i = 0; i < rows; i++) {
+                const y = 112 * (rows - i);
+                const bad = i ? [azar(0, 4), azar(0, 4)] : [];
+                for (let j = 0; j < 5; j++) {
+                  L.crumble.push(lg(42 + j * 136, y, 132));
+                  if (bad.includes(j)) { sp(42 + j * 136 + 24, y); sp(42 + j * 136 + 72, y); }
+                }
+              }
+              bl(40, 0, 550);
+              return 112 * rows + 170;
+            },
+            monstruo() { // algo baja desde arriba
+              const h = 800;
+              for (let j = 0; j < 4; j++) { // pisos con el hueco una vez a cada lado
+                const y = h - 170 - j * 146;
+                bl(j % 2 ? 160 : 40, y, 560);
+                if (j % 2) { bl(330, y + 44, 70, 44); if (!facil) sp(500, y); } else { sp(facil ? 340 : 300, y); if (!facil) bl(440, y + 40, 60, 40); }
+              }
+              L.floods.push({ dir: -1, at: F - h + 60, from: F - h - 330, to: F - 175, v: 0.5 + n * 0.015 });
+              bl(40, 0, 550);
+              return h;
+            },
+            rayos() {
+              const h = 460;
+              bl(40, 306, 560);
+              bl(160, 153, 560);
+              [[306, 436], [153, 282], [0, 129]].forEach(([y0, y1], i) => {
+                for (let j = 0; j < (facil ? 2 : 3); j++) L.beams.push([X(280 + j * (facil ? 170 : 110)), 170, 66, j * 58 + i * 30, F - y1, F - y0]);
+              });
+              bl(40, 0, 550);
+              return h;
+            },
+            pozos() { // dos pozos: cada uno le abre el paso al otro
+              const h = 600;
+              bl(368, 500, 24, 420);
+              const side = [40, 392];
+              const gates = [420, 280, 140].map(y => side.map((u, j) => {
+                bl(u + (j ? 110 : 0), y, 218);
+                return hatch(j ? u : u + 218, y, 110, y === 420 && j ? 'hold' : 'once');
+              }));
+              gates.forEach(([a, b], i) => {
+                const y = 420 - i * 140;
+                btn(120, b, y);
+                btn(i < 2 ? 640 : 540, a, y - 140);
+              });
+              if (!facil) { saw(200, 200, 60, 0); saw(560, 340, 50, 0); }
+              bl(40, 0, 550);
+              loose(10, 545, 380, 500);
+              return h;
+            }
+          };
+
+          const rooms = lista.split(' ');
+          const total = [];
+          L.glide = [];
+          const up = sentido === 'sube';
+          if (!up) { bl(40, 0, 550); } // azotea de salida
+          for (const sala of rooms) {
+            const top = F;
+            if (up) {
+              const h = SUBE[sala]();
+              L.parts.push([sala, F, F - h, turn]);
+              F -= h;
+              bl(40, 0, 550);
+            } else {
+              turn = !turn;
+              // La altura hace falta antes de colocar nada: se mide primero en vacío
+              const keep = JSON.stringify(L);
+              const seed = semilla;
+              const h = BAJA[sala]();
+              Object.assign(L, JSON.parse(keep));
+              semilla = seed;
+              F += h;
+              L.extra = 0;
+              BAJA[sala]();
+              F += L.extra;
+              L.parts.push([sala, top, F, turn]);
+            }
+            total.push(F);
+            if (up) turn = !turn;
+          }
+          if (!up) { // aterrizaje
+            turn = !turn;
+            const top = F;
+            F += 250;
+            L.parts.push(['final', top, F, turn]);
+          }
+          const goalX = X(up ? 470 : 560);
+          return { L, F, goalX, W };
+        };
+        const up = sentido === 'sube';
+        let made = build(FLOOR);
+        if (!up) made = build(FLOOR - (made.F - FLOOR));
+        const { L, F, goalX, W } = made;
+        const from = up ? FLOOR : FLOOR * 2 - build(FLOOR).F;
+        const top = up ? F : from;
+        // Las paredes del pozo llegan hasta arriba
+        L.b.push([-440, top, 480, FLOOR - top], [W - 40, top, 480, FLOOR - top]);
+        return {
+          ...L,
+          flat: true,
+          tall: up ? 'up' : 'down',
+          name: nombre,
+          worldW: W,
+          worldH: 420,
+          top,
+          spawn: [up ? 70 : 90, from],
+          goalX,
+          goalY: up ? F : FLOOR,
+          seg: [[-440, W + 440]],
+          p: [[-440, FLOOR, W + 880, 260]]
+        };
+      }
+
       function makeLevel(m, n, carrera) {
+        if (!carrera && ROUTES[m][n][2]) return makeTall(m, n, ROUTES[m][n]);
         let semilla = (m + 1) * 7919 + (n + 1) * 104729 + (carrera ? 31337 : 0);
         const azar = (a, b) => {
           semilla = (semilla * 48271) % 2147483647;
@@ -1235,7 +1568,7 @@
         const bolsa = lista => lista.map(v => [azar(0, 999), v]).sort((a, b) => a[0] - b[0]).map(v => v[1]);
         const S = [], B = [], Lg = [], K = [], P = [], M = [], crumble = [], shift = [], traps = [], vines = [], springs = [];
         const fans = [], belts = [], drops = [], beams = [], stars = [], lifts = [], crates = [], portals = [], lights = [], chases = [], bounces = [], pads = [];
-        const buttons = [], gates = [], spots = [], parts = [], blink = {};
+        const buttons = [], gates = [], spots = [], parts = [], blink = {}, live = {}, calls = [], flips = [], floods = [], loose = [];
         const facil = n < 3;
         const ancho = Math.max(72, [104, 96, 88, 108, 100, 80, 92, 98][m] - n * 3) + (facil ? 14 : 0);
         const g = [44, 50, 40, 54, 46, 58, 48, 52][m] + Math.min(8, n) - (facil ? 8 : 0);
@@ -1253,14 +1586,7 @@
         };
         const puerta = (gx, mode, extra) => gates.push({ x: gx, y: 115, w: 22, h: 185, maxOpen: 178, mode, ...extra }) - 1;
         const boton = (bx, gi, y = FLOOR, w) => buttons.push({ x: bx, y, gateIdx: gi, ...(w ? { w } : {}) });
-        const acertijo = tipo => {
-          const a = azar(2, 4), b = azar(5, 6);
-          const cuentas = bolsa([[a + '×2', a * 2], [b + '+' + b, b * 2], [(b + 9) + '−8', b + 1]]);
-          const gi = puerta(x + 290, tipo, { seed: azar(0, 839), cuentas });
-          if (tipo === 'suma') boton(x + 110, gi, FLOOR, 52);
-          else [50, 125, 200].forEach(d => boton(x + d, gi));
-          x += 330;
-        };
+        const caja = (cx, more) => crates.push({ x: cx, free: 1, ...more });
 
         const RETOS = {
           // --- En equipo ---
@@ -1271,9 +1597,9 @@
             x += 230;
           },
           relevoAlto() { // igual, pero un botón está en el piso de arriba
-            Lg.push([x + 60, 212, 240]);
+            Lg.push([x + 60, 212, 165]);
             const gi = puerta(x + 262, 'hold');
-            boton(x + 200, gi, 212);
+            boton(x + 195, gi, 212);
             boton(x + 312, gi);
             x += 360;
           },
@@ -1363,18 +1689,123 @@
             portals.push([de, FLOOR, x + 60]);
             x += 110;
           },
-          huida() { // algo grande los persigue
+          huida() { // algo grande los persigue un buen rato, y hay que saltar mientras se corre
             const x0 = x;
-            x += 320;
-            suelo(56);
-            B.push([x + 130, 262, 90, 38]);
-            x += 350;
-            suelo(56);
-            chases.push([x0, x + 220, facil ? 2 : 2.4]);
-            x += 240;
+            x += 340;
+            const tramos = {
+              hueco() { suelo(84); x += 170; },
+              vallas() { B.push([x + 20, 258, 60, 42], [x + 190, 258, 60, 42]); x += 330; },
+              escalon() { B.push([x + 20, 246, 80, 54], [x + 100, 196, 110, 104]); x += 300; },
+              puente() { for (let j = 0; j < 3; j++) { crumble.push(Lg.length); Lg.push([x + 40 + j * 128, 290, 92]); } suelo(400); x += 90; },
+              puas() { K.push([x + 40, FLOOR], [x + 68, FLOOR], [x + 230, FLOOR]); x += 340; },
+              tunel() { B.push([x + 20, -130, 260, 346]); x += 130; suelo(48); x += 190; },
+              globos() { bounces.push([x + 70, 268], [x + 190, 256]); suelo(262); x += 120; },
+              repisas() { Lg.push([x + 70, 236, 90], [x + 220, 196, 100]); suelo(360); x += 110; }
+            };
+            const orden = bolsa(Object.keys(tramos)).slice(0, facil ? 4 : n < 7 ? 6 : 7);
+            for (const q of orden) tramos[q]();
+            const v = (facil ? 1.9 : 2.15) + n * 0.035;
+            suelo(96); // aquí se cae el que los sigue
+            chases.push([x0, x - 60, v]);
+            x += 40;
           },
-          suma() { acertijo('suma'); },
-          orden() { acertijo('orden'); },
+          murallon() { // muy alto: entre todos se arrima la caja grande y encima se hace la torre
+            caja(x + 130, { r: 30, need: 2, min: x + 60, max: x + 300 });
+            B.push([x + 332, 74, 110, 226]);
+            x += 470;
+          },
+          foso() { // tan ancho que hay que rellenarlo con cajas
+            Lg.push([x + 30, 170, 96]); // la tercera está en alto, y se pasa por debajo
+            caja(x + 78, { y: 170, r: 25, min: x + 78 });
+            caja(x + 230, { r: 25, min: x + 195 });
+            caja(x + 340, { r: 25, min: x + 195 });
+            x += 440;
+            const w = 254;
+            B.push([x, 350, w, 110]);
+            for (let q = 6; q < w - 27; q += 31) K.push([x + q, 350]);
+            suelo(w);
+            x += 40;
+          },
+          pila() { // la pequeña encima de la grande, y las dos hasta el muro
+            Lg.push([x + 40, 234, 150]); // por debajo se llega a la grande
+            caja(x + 100, { y: 234, min: x + 100, back: 1 });
+            caja(x + 330, { r: 33, need: 2, min: x + 224, max: x + 496 });
+            B.push([x + 593, 36, 110, 264]);
+            x += 730;
+          },
+          catapulta() { // uno salta sobre una punta y el otro sale volando
+            Lg.push([x + 20, 205, 104]);
+            flips.push([x + 208, FLOOR]);
+            B.push([x + 292, 66, 110, 234]);
+            x += 430;
+          },
+          teSubo() { // el de abajo sube al otro, y luego al revés
+            const i = lifts.push([x + 220, FLOOR - 6, 104, 194]) - 1;
+            B.push([x + 330, 100, 250, 200]);
+            calls.push({ x: x + 130, y: FLOOR, lift: i }, { x: x + 400, y: 100, lift: i });
+            if (n > 3) S.push([x + 235, 190, 74, 0, 0.017, 13]);
+            gates.push({ x: x + 556, y: -85, w: 22, h: 185, maxOpen: 178, mode: 'all', area: [x + 326, 100, 230] });
+            loose.push([x + 40, -400, 520, 760, x + 40]);
+            x += 620;
+          },
+          separados() { // uno por arriba y otro por abajo, abriéndose las puertas
+            const x0 = x;
+            Lg.push([x + 180, 160, 590]);
+            const baja = (gx, bx) => { // puerta de abajo con el botón arriba
+              const gi = gates.push({ x: gx, y: 182, w: 22, h: 118, maxOpen: 116, mode: 'hold', low: 1 }) - 1;
+              boton(bx, gi, 160);
+            };
+            const alta = (gx, bx) => { // puerta de arriba con el botón abajo
+              const gi = gates.push({ x: gx, y: -25, w: 22, h: 185, maxOpen: 178, mode: 'hold' }) - 1;
+              boton(bx, gi);
+            };
+            baja(x + 330, x + 270);
+            alta(x + 440, x + 400);
+            baja(x + 570, x + 510);
+            alta(x + 690, x + 640);
+            if (n > 5) K.push([x + 470, FLOOR], [x + 590, 160]);
+            loose.push([x0 + 210, -400, 580, 760]);
+            x += 820;
+          },
+          puenteVivo() { // el puente solo está mientras alguien pisa
+            const a = calls.push({ x: x + 60, y: FLOOR, live: gates.length + x }) - 1;
+            const x0 = x;
+            x += 130;
+            for (let j = 0; j < 3; j++) { live[Lg.length] = calls[a].live; Lg.push([x + 8 + j * 114, 296, 106]); }
+            if (n > 5) drops.push([x + 110, 165, 0], [x + 240, 165, 80]);
+            suelo(350);
+            calls.push({ x: x + 70, y: FLOOR, live: calls[a].live });
+            loose.push([x0 + 30, -400, x + 100 - x0 - 30, 900]);
+            x += 130;
+          },
+          rescate() { // colgarse de la cuerda para llegar a la llave
+            x += 60;
+            const gi = gates.length;
+            const w = 134;
+            stars.push([x + 24, 392, gi, 1]);
+            if (!facil) stars.push([x + w - 24, 392, gi, 1]);
+            suelo(w);
+            puerta(x + 190, 'stars');
+            x += 230;
+          },
+          contrarreloj() { // la puerta se cierra sola
+            const gi = puerta(x + 610, 'timer', { time: facil ? 280 : 260 - n });
+            boton(x + 50, gi);
+            B.push([x + 150, 240, 80, 60]);
+            K.push([x + 290, FLOOR], [x + 318, FLOOR]);
+            B.push([x + 400, 250, 60, 50], [x + 460, 200, 70, 100]);
+            boton(x + 690, gi);
+            x += 730;
+          },
+          memoria() { // repetir la secuencia de luces, cada uno lo suyo
+            const gi = puerta(x + 330, 'memo', { seed: azar(0, 900), len: facil ? 3 : n < 7 ? 4 : 5 });
+            [60, 122, 184, 246].forEach(d => boton(x + d, gi));
+            x += 370;
+          },
+          equilibrio() { // sostener a alguien en alto bajo el sensor, que se mueve
+            puerta(x + 330, 'tower', { sx: x + 160, sy: FLOOR, ax: facil ? 30 : 70 });
+            x += 370;
+          },
 
           // --- Para cualquiera ---
           semaforo() { lights.push([x + 40, 400, azar(0, 200)]); x += 470; },
@@ -1541,7 +1972,7 @@
           s: S,
           b: B,
           l: Lg,
-          crumble, shift, blink, traps, vines, springs, fans, belts, drops, beams, stars, lifts, crates, portals, lights, chases, bounces, pads,
+          crumble, shift, blink, traps, vines, springs, fans, belts, drops, beams, stars, lifts, crates, portals, lights, chases, bounces, pads, calls, flips, floods, loose, live,
           gates, buttons, parts,
           spots: carrera ? [] : spots,
           boxSpots: carrera ? spots : []
@@ -1588,6 +2019,8 @@
       let liftState = [];   // cuánto ha subido cada ascensor
       let crates = [];
       let chaseState = [];  // por dónde va lo que persigue: null = quieto, -1 = ya pasó
+      let floodState = [];  // lo mismo para lo que sube o baja en los mapas verticales
+      let flipState = [];   // balancines: 1 = la punta derecha abajo, -1 = la izquierda
       // Adelanto del invitado: mueve el juego al momento con sus teclas y, cuando llega lo que
       // dice el host, vuelve a ese punto y repite lo que el host aún no había visto.
       let ghost = false;      // estamos adelantando: se mueven las cosas, pero sin premios ni castigos
@@ -1629,6 +2062,7 @@
       let pw = [];            // poderes flotando: [x, y, tipo]
       let pot = { sin: 0, largo: 0 };
       let ropeLen = 150;
+      let snagged = 0;        // cuánta cuerda falta por culpa de una esquina
       let note = ['', -999];
       const say = text => { if (!ghost) note = [text, T]; };
       const PW_TIME = 900;    // 15 segundos
@@ -1648,15 +2082,22 @@
         'Comer engorda: pesas más y saltas menos'
       ];
 
+      // Nunca junto a la meta. Los que duran 15 segundos piden, además, que queden
+      // dos retos por delante y que el primero no sea de los de pararse a esperar
+      const WAITING = ['portal', 'ascensor', 'semaforo', 'doble', 'memoria', 'equilibrio', 'teSubo', 'separados', 'puenteVivo'];
       function newPower(min) {
-        const free = (LEVELS[lv].spots || []).filter(u => u > min);
-        if (!free.length) return;
+        const L = LEVELS[lv];
         const types = Object.keys(PW);
-        pw.push([free[Math.floor(Math.random() * free.length)], PW_Y, types[Math.floor(Math.random() * types.length)]]);
+        const type = types[Math.floor(Math.random() * types.length)];
+        const free = (L.spots || []).filter((u, i) => {
+          const ahead = L.parts.slice(i + 1);
+          return u > min && ahead.length && (type === 'vida' || (ahead.length > 1 && !WAITING.includes(ahead[0][0])));
+        });
+        if (free.length) pw.push([free[Math.floor(Math.random() * free.length)], PW_Y, type]);
       }
 
       const makePlayer = (px, py, g) => ({
-        x: px, y: py, px, py, vx: 0, vy: 0, g, f: 0, jump: 0, slow: 0, jt: -99, on: -1, onT: -99, combo: -99, climb: false, done: false
+        x: px, y: py, px, py, vx: 0, vy: 0, g, f: 0, jump: 0, slow: 0, jt: -99, on: -1, onT: -99, combo: -99, cl: -99, climb: false, done: false
       });
 
       // Plataformas flotantes tal como están ahora (las rotas no salen)
@@ -1672,7 +2113,20 @@
         return out;
       }
       // Plataformas fantasma: aparecen y desaparecen a ritmo fijo
-      const shown = (L, idx) => !L.blink[idx] || mod(T + L.blink[idx][2], L.blink[idx][0]) < L.blink[idx][1];
+      const shown = (L, idx) => (L.live && L.live[idx] ? called('live', L.live[idx]) : !L.blink[idx] || mod(T + L.blink[idx][2], L.blink[idx][0]) < L.blink[idx][1]);
+      // ¿Alguien (o una caja) está pisando un botón de los que mueven eso?
+      const called = (what, i) => LEVELS[lv].calls.some(q => q[what] === i && pressed(q));
+      const crateR = i => LEVELS[lv].crates[i].r || 22;
+      const crateBox = (c, i) => { const r = crateR(i); return [c.x - r, c.y - r, r * 2, r * 2]; };
+      // Lo que queda cerrado de una trampilla
+      const hatchBox = (gt, i) => {
+        const up = gateState[i] ? gateState[i].openAmt : 0;
+        return [gt.to > 0 ? gt.x + up : gt.x, gt.y, gt.w - up, gt.h];
+      };
+      // Tramos en los que el equipo se suelta de la cuerda, cuando ya están todos dentro
+      const cut = () => pot.sin > 0 || (!!LEVELS[lv].loose && LEVELS[lv].loose.some(([u, v, w, h]) => p.every(a => a.x > u && a.x < u + w && a.y > v && a.y < v + h)));
+      // Cuánto ha avanzado alguien hacia la meta
+      const ahead = q => (LEVELS[lv].tall === 'up' ? -q[1] : LEVELS[lv].tall === 'down' ? q[1] : q[0]);
       // Lo que se mueve y se pisa solo por encima: tablas y ascensores
       const movers = L => L.m.map(m => mPos(m, T)).concat((L.lifts || []).map(([u, v, w], i) => [u, v - (liftState[i] || 0), w, 16]));
       const DROP_Y = 58;
@@ -1696,14 +2150,15 @@
       const plats = () => {
         const L = LEVELS[lv];
         const list = floorSegs().concat(movers(L));
-        return L.flat ? list.concat(ledges().map(([u, v, w]) => [u, v, w, 22]), L.b.map(([u, v, w, h = 130]) => [u, v, w, h]), crates.map(c => [c.x - 22, c.y - 22, 44, 44])) : list;
+        return L.flat ? list.concat(ledges().map(([u, v, w]) => [u, v, w, 22]), L.b.map(([u, v, w, h = 130]) => [u, v, w, h]), crates.map(crateBox)) : list;
       };
       const saws = () => LEVELS[lv].s.map(([a, b, ax, ay, v, r]) => [a + ax * Math.sin(T * v), b + ay * Math.sin(T * v), r]);
       const hit = a =>
         LEVELS[lv].k.some(([sx, sy]) => a.x + 12 > sx && a.x - 12 < sx + 27 && a.y + 17 > sy - (LEVELS[lv].flat ? 13 : 22) && a.y - 12 < sy + 4) ||
         (LEVELS[lv].flat && (
           LEVELS[lv].drops.some(q => { const y = dropY(q); return y !== null && Math.hypot(a.x - q[0], a.y - y) < 25; })
-          || LEVELS[lv].beams.some(q => Math.abs(a.x - q[0]) < 14 && beamT(q) < q[2])
+          || LEVELS[lv].beams.some(q => Math.abs(a.x - q[0]) < 14 && beamT(q) < q[2] && (q[4] === undefined || (a.y + 17 > q[4] && a.y - 17 < q[5])))
+          || floodState.some((c, i) => c !== null && (LEVELS[lv].floods[i].dir > 0 ? a.y + 10 > c : a.y - 10 < c))
           || chaseState.some((c, i) => c > 0 && a.x - 8 < c && a.x > LEVELS[lv].chases[i][0] - 200))) ||
         saws().some(([u, v, r]) => Math.hypot(a.x - u, a.y - v) < r + 13);
 
@@ -1729,7 +2184,7 @@
         ['Zorro', '#ff5a2a', '#7a2a14', 'pico'],
         ['Pingüino', '#34508f', '#34508f', 'no'],
         ['Oso', '#b97a45', '#b97a45', 'redonda'],
-        ['Unicornio', '#c9a7ff', '#ffe04d', 'cuerno'],
+        ['Mono', '#a4683c', '#a4683c', 'mono'],
         ['Cerdo', '#ff9dbb', '#e0608a', 'cerdo'],
         ['Koala', '#a3b4cf', '#7389ab', 'redonda'],
         ['Tigre', '#ffad33', '#ffad33', 'redonda'],
@@ -1737,7 +2192,11 @@
         ['Perro', '#e3a261', '#8a4d1e', 'perro'],
         ['Capibara', '#bf8a50', '#7a4d24', 'capibara'],
         ['Pollito', '#ffe23d', '#ff9a1f', 'no'],
-        ['Búho', '#a58063', '#8a6448', 'pico']
+        ['Búho', '#a58063', '#8a6448', 'pico'],
+        ['Elefante', '#9db7d9', '#86a2c8', 'elefante'],
+        ['Ratón', '#c3c6d4', '#c3c6d4', 'raton'],
+        ['Mapache', '#9aa0ae', '#4a4f5e', 'redonda'],
+        ['Oveja', '#fffaf0', '#e9c9a6', 'oveja']
       ];
 
       let n = 2;
@@ -1768,8 +2227,8 @@
         const maxCamX = Math.max(0, L.worldW - VIEW_W);
         // En los mapas de camino largo el suelo queda abajo y se ve el cielo de arriba
         const maxCamY = L.flat ? L.worldH - VIEW_H : Math.max(0, L.worldH - VIEW_H);
-        const minCamY = L.flat ? Math.min(maxCamY, -hudY - 110) : hudY ? -hudY - 70 : 0; // deja sitio para que el marcador no tape los nombres
-        let tx = avgX - VIEW_W * (L.flat ? 0.38 : 0.45);
+        const minCamY = L.tall ? Math.min(maxCamY, L.top - hudY - 200) : L.flat ? Math.min(maxCamY, -hudY - 110) : hudY ? -hudY - 70 : 0; // deja sitio para que el marcador no tape los nombres
+        let tx = avgX - VIEW_W * (L.tall ? 0.5 : L.flat ? 0.38 : 0.45);
         let ty = avgY - VIEW_H * 0.56;
         const me = netMode && p[mySlotIndex];
         if (race) {
@@ -1781,7 +2240,9 @@
           tx = Math.max(me.x - VIEW_W + 60, Math.min(me.x - 60, tx));
           ty = Math.max(me.y - VIEW_H + 60, Math.min(me.y - 90, ty));
         }
-        return [Math.max(0, Math.min(maxCamX, tx)), Math.max(minCamY, Math.min(maxCamY, ty))];
+        if (L.tall && VIEW_W > L.worldW) tx = (L.worldW - VIEW_W) / 2; // el pozo, en el centro
+        else tx = Math.max(0, Math.min(maxCamX, tx));
+        return [tx, Math.max(minCamY, Math.min(maxCamY, ty))];
       }
 
       function followCam() {
@@ -1802,7 +2263,9 @@
         } else {
           // En vertical se acerca la cámara; con más jugadores hace falta ver más ancho
           VIEW_W = !portrait || n > 4 ? 800 : n > 3 ? 640 : Math.min(520, 960 * aspect);
-          VIEW_H = Math.min(960, VIEW_W / aspect);
+          const L = LEVELS[lv];
+          if (!netMode && !race && (L.tall || (L.loose && L.loose.length))) VIEW_W = Math.max(VIEW_W, L.tall ? 700 : 600);
+          VIEW_H = Math.min(1700, VIEW_W / aspect);
         }
         cssScale = Math.min(cssW / VIEW_W, cssH / VIEW_H);
         viewScale = Math.min(sharp || 2, cssScale * (window.devicePixelRatio || 1));
@@ -1827,6 +2290,7 @@
       function showChat(name, text) {
         const line = document.createElement('p');
         line.textContent = `${name}: ${text}`;
+        play('chat', 1, 300);
         chatLog.append(line);
         while (chatLog.children.length > 4) chatLog.firstChild.remove();
         setTimeout(() => line.remove(), 9000);
@@ -1871,7 +2335,7 @@
       function refreshStatus() {
         chatBox.classList.toggle('hidden', !netMode);
         if (netMode) {
-          statusMsg.textContent = `v6 · Sala ${roomCode} · Eres el Jugador ${mySlotIndex + 1}` +
+          statusMsg.textContent = `v7 · Sala ${roomCode} · Eres el Jugador ${mySlotIndex + 1}` +
             (IS_TOUCH ? '' : (soloInRoom() ? ` · ${keysOf(0)}` : ' · Muévete con A / D / W o con las flechas'));
         } else {
           statusMsg.textContent = IS_TOUCH ? '' :
@@ -1953,6 +2417,7 @@
       }
 
       // Deja las piezas del nivel como al principio
+      const newCrate = q => ({ x: q.x, y: (q.y === undefined ? FLOOR : q.y) - (q.r || 22), vy: 0, s: 0 });
       function clearLevel(L) {
         crumbleState = {};
         shiftState = {};
@@ -1961,8 +2426,10 @@
         btnState = (L.buttons || []).map(() => 0);
         got = (L.stars || []).map(() => 0);
         liftState = (L.lifts || []).map(() => 0);
-        crates = (L.crates || []).map(q => ({ x: q.x, y: FLOOR - 22, vy: 0, s: 0 }));
+        crates = (L.crates || []).map(newCrate);
         chaseState = (L.chases || []).map(() => null);
+        floodState = (L.floods || []).map(() => null);
+        flipState = (L.flips || []).map(q => q[2] || 1);
       }
 
       function reset() {
@@ -1972,7 +2439,7 @@
         useBtn.classList.toggle('hidden', !race);
         peels = [];
         boxes = [];
-        if (race) boxes = L.boxSpots.filter((_, i) => i % 2 === 0).map(u => ({ x: u, t: 0 }));
+        if (race) boxes = L.boxSpots.slice(0, -1).filter((_, i) => i % 2 === 0).map(u => ({ x: u, t: 0 }));
         R = [];
         clearLevel(L);
         order = [];
@@ -1985,17 +2452,18 @@
         note = ['', -999];
         // Poca comida, y casi toda chatarra
         food = L.flat
-          ? L.l.filter((_, i) => !L.blink[i] && Math.random() < 0.14).map(([s, v, w]) => [s + w / 2, v - 10])
+          ? L.l.filter(([s, v, w], i) => !L.blink[i] && !L.live[i] && Math.random() < 0.14 && !L.k.some(([u, y]) => y === v && u > s - 30 && u < s + w) && !L.crates.some(q => q.y === v && q.x > s && q.x < s + w)).map(([s, v, w]) => [s + w / 2, v - 10])
           : L.p.filter(([px, py, w]) => w >= 120 && Math.random() < 0.3
             && Math.abs(px + w * 0.75 - L.goalX) > 70 && !L.k.some(([qx, qy]) => Math.abs(qy - py) < 25 && Math.abs(qx + 13 - px - w * 0.75) < 45))
             .map(([px, py, w]) => [px + w * 0.75, py - 11]);
         const spacing = n > 4 ? 36 : 44;
-        p = Array.from({ length: n }, (_, i) => makePlayer(Math.max(24, race ? L.spawn[0] : (L.flat && n > 4 ? 45 : L.spawn[0]) + i * spacing), L.spawn[1] - 17, true));
+        p = Array.from({ length: n }, (_, i) => makePlayer(Math.max(24, race ? L.spawn[0] : (L.flat && !L.tall && n > 4 ? 45 : L.spawn[0]) + i * spacing), L.spawn[1] - 17, true));
         safe = p.map(a => [a.x, a.y]);
         p.forEach(a => { a.safe = [a.x, a.y]; a.inv = 0; });
         pw = [];
         if (!race && Math.random() < 0.2) newPower(700);
         syncState = { locked: false, dir: 0, ratio: 1 };
+        if (!inMenu) resizeView();
         [camX, camY] = computeTargetCam();
       }
 
@@ -2582,7 +3050,7 @@
           p: p.map((a, i) => {
             const e = {};
             for (const q in EXTRA) if (a[q] !== undefined && a[q] !== EXTRA[q]) e[q] = a[q];
-            for (const q of ['jt', 'combo', 'onT']) if (T - a[q] < 100) e[q] = a[q];
+            for (const q of ['jt', 'combo', 'onT', 'cl']) if (T - a[q] < 100) e[q] = a[q];
             if (e.onT !== undefined) e.on = a.on;
             const sep = Object.keys(a.sep || {}).reduce((m, j) => m | 1 << j, 0);
             if (sep) e.sep = sep;
@@ -2593,7 +3061,7 @@
             if (Object.keys(e).length) row.push(e);
             return row;
           }),
-          g: gateState.map(q => [r2(q.openAmt), q.open ? 1 : 0, ...(q.done || [])]),
+          g: gateState.map(q => [r2(q.openAmt), q.open ? 1 : 0, q.t || 0, ...(q.done || [])]),
           c: Object.entries(crumbleState).map(([i, q]) => [+i, q.phase === 'gone' ? 1 : 0, q.timer]),
           h: Object.entries(shiftState).filter(([, q]) => q.on).map(([i, q]) => [+i, r2(q.offset)]),
           t: Object.entries(trapState).map(([i, q]) => [+i, q.t, q.open]),
@@ -2601,9 +3069,11 @@
           e: peels.map(q => [Math.round(q.x), Math.round(q.y)]),
           i: liftState.map(r2),
           b: crates.map(q => [r2(q.x), r2(q.y), r2(q.vy), q.s]),
-          z: chaseState.map(q => q === null ? null : r2(q))
+          z: chaseState.map(q => q === null ? null : r2(q)),
+          o: floodState.map(q => q === null ? null : r2(q)),
+          j: flipState
         };
-        for (const q of ['g', 'c', 'h', 't', 'e', 'i', 'b', 'z']) if (!out[q].length) delete out[q];
+        for (const q of ['g', 'c', 'h', 't', 'e', 'i', 'b', 'z', 'o', 'j']) if (!out[q].length) delete out[q];
         if (slowLeft > 0 || seq % 10 === 0) {
           slowLeft--;
           out.s = slow;
@@ -2637,7 +3107,7 @@
           if (peerSlots[i]) peerSlots[i].input = { l: keys & 1, r: keys >> 1 & 1, u: keys >> 2 & 1, o: keys >> 3 & 1 };
           return a;
         });
-        gateState = (d.g || []).map(([openAmt, open, ...done]) => ({ openAmt, open: !!open, done }));
+        gateState = (d.g || []).map(([openAmt, open, t, ...done]) => ({ openAmt, open: !!open, t, done }));
         crumbleState = Object.fromEntries((d.c || []).map(([i, gone, timer]) => [i, { phase: gone ? 'gone' : 'shake', timer }]));
         shiftState = Object.fromEntries((d.h || []).map(([i, offset]) => [i, { on: true, offset }]));
         trapState = Object.fromEntries((d.t || []).map(([i, t, open]) => [i, { t, open }]));
@@ -2645,6 +3115,8 @@
         liftState = d.i || [];
         crates = (d.b || []).map(([u, v, vy, k]) => ({ x: u, y: v, vy, s: k }));
         chaseState = d.z || [];
+        floodState = d.o || [];
+        flipState = d.j || [];
         let locked;
         [fail, inv, count, closeT, ropeLen, pot.sin, pot.largo, locked, syncState.dir] = d.w;
         syncState.locked = !!locked;
@@ -3110,6 +3582,103 @@
         btnOverlayMenu.blur();
       };
 
+      function solidBox(a, u, v, w, h) {
+        if (a.x + 15 <= u || a.x - 15 >= u + w || a.y + 17 <= v || a.y - 17 >= v + h) return;
+        if (a.py + 17 <= v + 2) {
+          a.y = v - 17;
+          if (a.vy > 0) a.vy = 0;
+          a.g = true;
+        } else if (a.py - 17 >= v + h - 2) { // techo de una cueva
+          a.y = v + h + 17;
+          if (a.vy < 0) a.vy = 0;
+        } else {
+          a.x = a.px < u + w / 2 ? u - 15 : u + w + 15;
+          a.vx = 0;
+        }
+      }
+
+      // Balancín: quien cae en la punta de arriba lanza a los que están en la de abajo
+      const FLIP = 62;
+      const flipY = (u, [cx, base], side) => base - 24 + side * Math.max(-1, Math.min(1, (u - cx) / FLIP)) * 18;
+      const onLow = (a, [cx, base], side) => (a.x - cx) * side > 10 && Math.abs(a.x - cx) < FLIP + 10 && a.y + 17 > base - 90 && a.y + 17 < base + 4;
+      function onFlip(a, q, i) {
+        const side = flipState[i];
+        if (Math.abs(a.x - q[0]) > FLIP + 6 || a.vy < 0) return;
+        const top = flipY(a.x, q, side);
+        if (a.y + 17 < top || a.py + 17 > flipY(a.px, q, side) + 11) return;
+        const fall = a.vy;
+        a.y = top - 17;
+        a.vy = 0;
+        a.g = true;
+        if (fall < 5 || (a.x - q[0]) * side > -16) return;
+        flipState[i] = -side;
+        a.y = flipY(a.x, q, -side) - 17;
+        const force = Math.min(17, 6.5 + fall) * (map === 5 ? 0.83 : 1);
+        p.forEach(b => {
+          if (b === a || !onLow(b, q, side)) return;
+          b.vy = -force;
+          b.g = false;
+          b.combo = T; // así la cuerda da de sí mientras vuela
+        });
+      }
+
+      // ¿Chocaría la caja `i` con algo si se moviera ahí?
+      function crateStuck(i, nx, ny) {
+        const L = LEVELS[lv];
+        const r = crateR(i) - 1.5;
+        const over = ([u, v, w, h]) => nx + r > u && nx - r < u + w && ny + r - 1.5 > v && ny - r < v + h;
+        return floorSegs().some(over) || L.b.some(([u, v, w, h = 130]) => over([u, v, w, h])) || ledges().some(([u, v, w]) => over([u, v, w, 22]))
+          || crates.some((c, j) => j !== i && !(c.y < ny - r - 4) && over(crateBox(c, j)))
+          || L.gates.some((gt, j) => over(gt.lie ? hatchBox(gt, j) : [gt.x, gt.y, gt.w, gt.h - gateState[j].openAmt]));
+      }
+
+      // Las cajas sueltas se empujan, caen, se apilan y llevan encima lo que tengan
+      function stepCrate(L, c, i) {
+        const q = L.crates[i];
+        const r = q.r || 22;
+        // Las grandes solo se mueven si empujan varios a la vez
+        const push = [0, 0];
+        p.forEach((a, j) => {
+          const inp = inputOf(j);
+          const d = inp.r - inp.l;
+          if (d && Math.abs(a.y + 17 - c.y - r) < 8 && d * (c.x - a.x) > 0 && d * (c.x - a.x) < r + 44) push[d > 0 ? 1 : 0]++;
+        });
+        c.push = push;
+        c.left = q.need ? 1.5 : 1.9;
+        const base = c.y + r;
+        let top = Infinity;
+        const under = (u, v, w) => { if (c.x + r - 5 > u && c.x - r + 5 < u + w && v >= base - 3 && v < top) top = v; };
+        floorSegs().concat(L.b, ledges(), movers(L)).forEach(([u, v, w]) => under(u, v, w));
+        L.gates.forEach((gt, j) => { if (gt.lie) { const [u, v, w] = hatchBox(gt, j); if (w > 6) under(u, v, w); } });
+        crates.forEach((o, j) => { if (j !== i) { const [u, v, w] = crateBox(o, j); under(u, v, w); } });
+        c.vy = Math.min(12, c.vy + 0.5);
+        if (base + c.vy >= top) {
+          c.y = top - r;
+          c.vy = 0;
+        } else {
+          c.y += c.vy;
+          // Al caer junto a un borde se separa de la pared
+          for (const [u, v, w, h = 130] of floorSegs().concat(L.b)) {
+            if (c.y + r <= v + 3 || c.y - r >= v + h || c.x + r <= u || c.x - r >= u + w) continue;
+            c.x = c.x < u + w / 2 ? u - r : u + w + r;
+          }
+        }
+        // Vuelve a su sitio si se pierde, o si se cae la que hace falta en alto
+        if (c.y > FLOOR + 240 || (q.back && !c.vy && c.y + r > FLOOR - 2)) Object.assign(c, newCrate(q));
+      }
+      function pushCrate(c, i, dx) {
+        const q = LEVELS[lv].crates[i];
+        const r = q.r || 22;
+        const side = Math.sign(dx);
+        if (q.need && (!c.push || c.push[side > 0 ? 1 : 0] < Math.min(q.need, p.length))) return;
+        const go = Math.min(Math.abs(dx), c.left === undefined ? 1.9 : c.left) * side;
+        const nx = Math.max(q.min === undefined ? -1e9 : q.min, Math.min(q.max === undefined ? 1e9 : q.max, c.x + go));
+        if (nx === c.x || crateStuck(i, nx, c.y)) return;
+        crates.forEach((o, j) => { if (j !== i && Math.abs(o.y + crateR(j) - c.y + r) < 3 && Math.abs(o.x - c.x) < r) o.x += nx - c.x; });
+        c.left = (c.left === undefined ? 1.9 : c.left) - Math.abs(nx - c.x);
+        c.x = nx;
+      }
+
       function solidFlat(a) {
         const L = LEVELS[lv];
         for (let idx = 0; idx < L.l.length; idx++) {
@@ -3133,21 +3702,8 @@
             }
           }
         }
-        for (const [u, v, w, h = 130] of L.b) {
-          if (a.x + 15 > u && a.x - 15 < u + w && a.y + 17 > v && a.y - 17 < v + h) {
-            if (a.py + 17 <= v + 2) {
-              a.y = v - 17;
-              if (a.vy > 0) a.vy = 0;
-              a.g = true;
-            } else if (a.py - 17 >= v + h - 2) { // techo de una cueva
-              a.y = v + h + 17;
-              if (a.vy < 0) a.vy = 0;
-            } else {
-              a.x = a.px < u + w / 2 ? u - 15 : u + w + 15;
-              a.vx = 0;
-            }
-          }
-        }
+        for (const [u, v, w, h = 130] of L.b) solidBox(a, u, v, w, h);
+        L.flips.forEach((q, i) => onFlip(a, q, i));
         for (const [u, v, w] of movers(L)) {
           if (a.vy >= 0 && a.x + 12 > u && a.x - 12 < u + w && a.y + 17 >= v && a.py + 17 <= v + 8) {
             a.y = v - 17;
@@ -3156,15 +3712,23 @@
           }
         }
         crates.forEach((c, i) => {
-          if (a.x + 12 <= c.x - 22 || a.x - 12 >= c.x + 22 || a.y + 17 <= c.y - 22 || a.y - 17 >= c.y + 22) return;
-          if (a.py + 17 <= c.y - 18) {
-            a.y = c.y - 39;
+          const r = crateR(i);
+          if (a.x + 12 <= c.x - r || a.x - 12 >= c.x + r || a.y + 17 <= c.y - r || a.y - 17 >= c.y + r) return;
+          if (a.py + 17 <= c.y - r + 4) {
+            a.y = c.y - r - 17;
             if (a.vy > 0) a.vy = 0;
             a.g = true;
             return;
           }
           const side = a.px < c.x ? 1 : -1;
-          const { min, max, pit } = L.crates[i];
+          const { min, max, pit, free } = L.crates[i];
+          if (free) {
+            const over = side > 0 ? a.x + r + 12 - c.x : c.x - a.x + r + 12;
+            if (!c.s && a.y + 17 > c.y + r - 6) pushCrate(c, i, side * over);
+            a.x = c.x - side * (r + 12);
+            a.vx = side * Math.min(Math.abs(a.vx), 1.9);
+            return;
+          }
           // Desde el suelo se empuja; una vez en el pozo ya no se mueve
           if (!c.s && c.y <= FLOOR - 21 && a.y + 17 > FLOOR - 4) {
             const over = side > 0 ? a.x + 34 - c.x : c.x - a.x + 34;
@@ -3175,10 +3739,15 @@
         });
         L.gates.forEach((gt, i) => {
           const up = gateState[i] ? gateState[i].openAmt : 0;
+          if (gt.lie) {
+            const [u, v, w, h] = hatchBox(gt, i);
+            if (w > 6) solidBox(a, u, v, w, h);
+            return;
+          }
           if (up >= gt.h - 24) return;
-          const top = gt.y - up;
+          const top = gt.low ? gt.y : gt.y - up;
           // Cerrada no se puede pasar tampoco por encima
-          if (a.x + 13 > gt.x && a.x - 13 < gt.x + gt.w && (a.y + 17 > top || up < 20) && a.y - 17 < top + gt.h) {
+          if (a.x + 13 > gt.x && a.x - 13 < gt.x + gt.w && (a.y + 17 > top || (up < 20 && !gt.low)) && a.y - 17 < gt.y - up + gt.h) {
             a.x = a.px < gt.x + gt.w / 2 ? gt.x - 13 : gt.x + gt.w + 13;
             a.vx = 0;
           }
@@ -3205,9 +3774,58 @@
       }
 
       const presses = (a, bt) => Math.abs(a.x - bt.x) < (bt.w || 22) && Math.abs(a.y + 17 - bt.y) < 16;
+      const pressed = bt => p.some(a => presses(a, bt)) || crates.some((c, i) => Math.abs(c.x - bt.x) < crateR(i) + 2 && Math.abs(c.y + crateR(i) - bt.y) < 16);
 
       // Está encima de la plataforma, o de alguien que está encima
       const rides = (a, u, w, top) => a.g && a.x + 12 > u && a.x - 12 < u + w && a.y + 17 < top + 5 && a.y + 17 > top - 70;
+
+      // Placa que pide a todo el equipo encima
+      const countIn = gt => p.filter(a => a.x > gt.area[0] && a.x < gt.area[0] + gt.area[2] && a.y + 17 > gt.area[1] - 140 && a.y + 17 < gt.area[1] + 4 && (a.g || T - a.onT < 3)).length;
+      // Sensor al que solo se llega subido encima de los demás; con más gente, más alto
+      const TOWER_T = 110;
+      const sensorAt = gt => [gt.sx + gt.ax * Math.sin(T * 0.013), gt.sy - 17 - 32 * Math.min(2, Math.max(1, p.length - 1))];
+      // Secuencia que se ilumina: qué botón toca y a quién
+      function memoSeq(gt) {
+        let q = gt.seed + 1;
+        const out = [];
+        for (let i = 0; i < gt.len; i++) {
+          q = q * 48271 % 2147483647;
+          let b = q % 4;
+          if (out.length && out[i - 1][0] === b) b = (b + 1) % 4;
+          out.push([b, (i + gt.seed) % p.length]);
+        }
+        return out;
+      }
+      const MEMO_T = 52;
+      // El paso de la secuencia que se está enseñando ahora (-1: ninguno)
+      const memoLit = (gt, gs) => {
+        if (gs.open || (gs.done || []).length) return -1;
+        const t = mod(T, gt.len * MEMO_T + 80);
+        return t < gt.len * MEMO_T && t % MEMO_T < 38 ? Math.floor(t / MEMO_T) : -1;
+      };
+      function stepMemo(gt, gs, mine, opened) {
+        const seq = memoSeq(gt);
+        gs.done = gs.done || [];
+        gs.d = gs.d || {};
+        if (gs.done.length && --gs.t <= 0) {
+          gs.done = [];
+          say('Se acabó el tiempo: miren otra vez');
+        }
+        mine.forEach((bt, j) => p.forEach((a, i) => {
+          const key = j * 8 + i;
+          gs.d[key] = presses(a, bt) ? (gs.d[key] || 0) + 1 : 0;
+          if (gs.d[key] !== 20 || gs.open) return;
+          const next = seq[gs.done.length];
+          if (next[0] === j && next[1] === i) {
+            gs.done.push(9);
+            gs.t = 420;
+            if (gs.done.length === seq.length) opened();
+          } else if (gs.done.length) {
+            gs.done = [];
+            say('Ups… miren otra vez');
+          }
+        }));
+      }
 
       function stepWorld(L) {
         if (!L.flat) return;
@@ -3219,9 +3837,26 @@
           else if (--st.open <= 0 && !p.some(a => a.x > u - 16 && a.x < u + w + 16 && a.y + 17 > FLOOR + 2)) delete trapState[i];
         });
         // Ascensor: sube cuando están todos y baja cuando se queda vacío
-        L.lifts.forEach(([u, v, w, high], i) => {
+        L.lifts.forEach(([u, v, w, high, load], i) => {
           const top = v - liftState[i];
-          const on = p.filter(a => rides(a, u, w, top));
+          const boxes = crates.filter((c, j) => Math.abs(c.y + crateR(j) - top) < 5 && c.x - crateR(j) > u - 4 && c.x + crateR(j) < u + w + 4);
+          const on = p.filter(a => rides(a, u, w, top) || boxes.some(c => rides(a, c.x - 22, 44, c.y - 22)));
+          const move = (goal, speed) => {
+            const step = Math.max(-speed, Math.min(speed, goal - liftState[i]));
+            on.forEach(a => { a.y -= step; });
+            boxes.forEach(c => { c.y -= step; });
+            liftState[i] += step;
+          };
+          if (L.calls.some(q => q.lift === i)) { // lo mueve quien pisa su botón
+            const go = called('lift', i);
+            move(go ? high : 0, go ? 1.7 : 2.2);
+            return;
+          }
+          if (load) { // baja con todo el equipo y la carga
+            const full = on.length === p.length && boxes.length >= load;
+            if (full || !on.length) move(full ? high : 0, full ? 1.6 : 2.2);
+            return;
+          }
           // Con mucha gente no caben todos: sube con cuatro y vuelve a por el resto
           const late = p.some(a => !on.includes(a) && a.x < u + w + 12);
           const next = on.length && (!late || on.length > 3) ? Math.min(high, liftState[i] + 1.7) : on.length ? liftState[i] : Math.max(0, liftState[i] - 2.5);
@@ -3230,7 +3865,8 @@
         });
         // Las cajas que llegan al pozo caen y hacen de puente
         crates.forEach((c, i) => {
-          const { pit } = L.crates[i];
+          const { pit, free } = L.crates[i];
+          if (free) { stepCrate(L, c, i); return; }
           if (c.s || !pit || c.x < pit - 92) return;
           c.x = Math.min(pit, c.x + 3);
           c.vy += 0.5;
@@ -3241,7 +3877,29 @@
           const c = chaseState[i];
           if (c === null) {
             if (Math.min(...p.map(a => a.x)) > from + 60) chaseState[i] = from - 200;
-          } else if (c !== -1) chaseState[i] = c + v > to ? -1 : c + v;
+          } else if (c !== -1) {
+            // Cada vez corre un poco más, y si lo dejan muy atrás los alcanza enseguida
+            const gap = Math.min(...p.map(a => a.x)) - c;
+            const go = gap > 350 ? 4.6 : v + Math.min(0.35, Math.max(0, c - from) / 4000);
+            chaseState[i] = c + go > to ? -1 : c + go;
+          }
+        });
+        L.floods.forEach((q, i) => {
+          const c = floodState[i];
+          const up = q.dir > 0;
+          if (c === null) {
+            if (p.some(a => (up ? a.y < q.at : a.y > q.at))) floodState[i] = q.from;
+            return;
+          }
+          if (c === q.to) return;
+          const gap = up ? c - Math.max(...p.map(a => a.y)) : Math.min(...p.map(a => a.y)) - c;
+          const go = gap > 260 ? 2.4 : q.v;
+          floodState[i] = up ? Math.max(q.to, c - go) : Math.min(q.to, c + go);
+        });
+        // El balancín se inclina solo hacia donde haya gente
+        L.flips.forEach((q, i) => {
+          const side = flipState[i];
+          if (!p.some(a => a.g && onLow(a, q, side)) && p.some(a => a.g && onLow(a, q, -side) && Math.abs(a.y + 17 - flipY(a.x, q, side)) < 5)) flipState[i] = -side;
         });
         if (!race) {
           for (const [from, y, to] of L.portals) {
@@ -3253,7 +3911,8 @@
         L.gates.forEach((gt, i) => {
           const gs = gateState[i];
           const mine = L.buttons.filter(bt => bt.gateIdx === i);
-          const on = bt => p.some(a => presses(a, bt)) || crates.some(c => Math.abs(c.x - bt.x) < 24);
+          const on = pressed;
+          const opened = () => { if (!gs.open) { gs.open = true; say(gt.lie ? '¡Trampilla abierta!' : '¡Puerta abierta!'); } };
           if (gt.mode === 'stars') {
             if (!gs.open && L.stars.every((q, j) => q[2] !== i || got[j])) {
               gs.open = true;
@@ -3264,22 +3923,22 @@
             gs.open = mine.some(on);
             if (gs.open) gs.openAmt += (gt.maxOpen - gs.openAmt) * 0.16;
             else gs.openAmt = Math.max(0, gs.openAmt - 18); // al soltar el botón cae rápido
-          } else if (gt.mode === 'suma' || gt.mode === 'orden') {
-            if (!gs.open && gt.mode === 'suma') {
-              gs.wait = p.filter(a => presses(a, mine[0])).length === 1 + gt.seed % p.length ? (gs.wait || 0) + 1 : 0;
-              if (gs.wait > 60) { gs.open = true; say('¡Puerta abierta!'); }
-            } else if (!gs.open) {
-              gs.done = gs.done || [];
-              gs.d = gs.d || [0, 0, 0];
-              mine.forEach((bt, j) => {
-                const who = p.findIndex((a, q) => q !== gs.last && presses(a, bt));
-                gs.d[j] = who >= 0 ? gs.d[j] + 1 : 0;
-                if (gs.d[j] !== 20 || gs.done.includes(j)) return;
-                const next = gt.cuentas.map((c, q) => [c[1], q]).filter(c => !gs.done.includes(c[1])).sort((a, b) => a[0] - b[0])[0];
-                if (gt.cuentas[j][1] === next[0]) { gs.done.push(j); gs.last = who; }
-                else { gs.done = []; gs.last = -1; say('Ups… desde el principio'); }
-              });
-              if (gs.done.length === 3) { gs.open = true; say('¡Puerta abierta!'); }
+          } else if (gt.mode === 'timer') { // se cierra sola al rato
+            if (mine.some(on)) gs.t = gt.time;
+            else if (gs.t > 0) gs.t--;
+            gs.open = gs.t > 0;
+            if (gs.open) gs.openAmt += (gt.maxOpen - gs.openAmt) * 0.16;
+            else gs.openAmt = Math.max(0, gs.openAmt - 14);
+          } else if (['all', 'tower', 'memo'].includes(gt.mode)) {
+            if (!gs.open && !ghost) {
+              if (gt.mode === 'all') {
+                if (countIn(gt) === p.length) opened();
+              } else if (gt.mode === 'tower') {
+                const [u, v] = sensorAt(gt);
+                const ok = p.some(a => a.g && T - a.onT <= 1 && Math.abs(a.x - u) < 22 && Math.abs(a.y - v) < 14);
+                gs.t = Math.max(0, Math.min(TOWER_T, (gs.t || 0) + (ok ? 1 : -1.5)));
+                if (gs.t >= TOWER_T) opened();
+              } else stepMemo(gt, gs, mine, opened);
             }
             gs.openAmt += ((gs.open ? gt.maxOpen : 0) - gs.openAmt) * 0.09;
           } else {
@@ -3291,7 +3950,7 @@
           }
         });
         if (!replay) L.buttons.forEach((bt, i) => {
-          const down = p.some(a => presses(a, bt)) || crates.some(c => Math.abs(c.x - bt.x) < 24) || (L.gates[bt.gateIdx].mode !== 'hold' && gateState[bt.gateIdx].open);
+          const down = pressed(bt) || (!['hold', 'timer'].includes(L.gates[bt.gateIdx].mode) && gateState[bt.gateIdx].open);
           const g = gateState[bt.gateIdx];
           const ok = g.done && g.done.includes(L.buttons.filter(q => q.gateIdx === bt.gateIdx).indexOf(bt));
           btnState[i] += ((down || ok ? 1 : 0) - btnState[i]) * 0.28;
@@ -3300,7 +3959,10 @@
           const st = crumbleState[key];
           if (--st.timer > 0) continue;
           if (st.phase === 'shake') crumbleState[key] = { phase: 'gone', timer: 110 + Math.max(150, 240 - (n - 1) * 25) };
-          else delete crumbleState[key];
+          else {
+            const [u, v, w] = L.l[key] || [0, 0, -99];
+            if (!p.some(a => a.x + 15 > u && a.x - 15 < u + w && a.y + 15 > v && a.y - 17 < v + 22)) delete crumbleState[key];
+          }
         }
         for (const [idx, dx] of L.shift) {
           const st = shiftState[idx] || (shiftState[idx] = { on: false, offset: 0 });
@@ -3365,9 +4027,16 @@
       };
       const sendBack = (a, u) => Object.assign(a, { x: u, px: u, y: FLOOR - 17, py: FLOOR - 17, vx: 0, vy: 0 });
 
+      const risky = (L, a) => L.drops.some(q => Math.abs(a.x - q[0]) < 30)
+        || L.beams.some(q => Math.abs(a.x - q[0]) < 20 && (q[4] === undefined || (a.y + 17 > q[4] && a.y - 17 < q[5])))
+        || L.s.some(([u, v, ax, ay, , r]) => Math.abs(a.x - u) < Math.abs(ax) + r + 18 && Math.abs(a.y - v) < Math.abs(ay) + r + 18)
+        || L.k.some(([u, v]) => a.x + 24 > u && a.x - 24 < u + 27 && Math.abs(a.y + 17 - v) < 24)
+        || L.belts.some(([u, w]) => a.x > u - 20 && a.x < u + w + 20 && a.y > FLOOR - 40);
+
       function markSafe(L) {
-        if (inv > 0) return;
+        if (inv > 0 || (L.flat && p.some(a => risky(L, a)))) return;
         if (L.flat && L.chases.some(([from, to], i) => chaseState[i] !== -1 && p.some(a => a.x > from + 40 && a.x < to))) return;
+        if (L.flat && floodState.some((c, i) => c !== null && c !== L.floods[i].to)) return;
         const spots = (L.flat ? L.b.map(([u, v, w]) => [u, v, w]) : []).concat(L.flat && L.traps.some(([u, w]) => p.some(a => a.x > u - 30 && a.x < u + w + 30)) ? [] : L.p, ledges().filter(q => !L.crumble.includes(q[3]) && !L.blink[q[3]])); // nunca sobre un piso que se va
         if (p.every(a => a.g && spots.some(([s, v, w]) => Math.abs(a.y + 17 - v) < 1 && a.x > s + 15 && a.x < s + w - 15))) {
           safe = p.map(a => [a.x, a.y]);
@@ -3379,30 +4048,32 @@
         crumbleState = {};
         trapState = {};
         chaseState = chaseState.map(c => (c === -1 ? -1 : null));
+        floodState = floodState.map((c, i) => (c === LEVELS[lv].floods[i].to ? c : null));
         p.forEach((a, i) => {
           const [sx, sy] = safe[i] || safe[0];
           Object.assign(a, { x: sx, y: sy, px: sx, py: sy, vx: 0, vy: 0, g: true, on: -1, done: false });
         });
         R = [];
         pot.sin = 0;
-        ropeLen = Math.max(150, ...p.slice(1).map((a, i) => Math.hypot(a.x - p[i].x, a.y - p[i].y)));
+        ropeLen = ropeNeeded();
         [camX, camY] = computeTargetCam();
       }
 
-      // Si alguien se quedó al otro lado del muro sin nadie arriba, vuelven a juntarse
-      function checkWall(L) {
-        const wall = (L.b || []).find(([q, v, w, h = 130]) => (h === 130 || h > 160) && h < 200 && p.some(a => a.x < q && a.x > q - 400) && p.some(a => a.x > q + w && a.x < q + w + 400)
-          && p.every(a => a.y > v - 10 && a.y < FLOOR + 10 && (a.x < q || a.x > q + w)));
-        stuck = wall ? stuck + 1 : 0;
-        if (stuck <= 300) return;
-        const [q, v, w] = wall;
-        p.filter(a => a.x > q + w).forEach((a, i) => {
-          const nx = q - 50 - i * 35;
-          Object.assign(a, { x: nx, px: nx, y: FLOOR - 17, py: FLOOR - 17, vx: 0, vy: 0 });
+      // Si la cuerda queda enganchada a los dos lados de algo, vuelven a juntarse detrás
+      function checkWall() {
+        const hung = p.some((a, i) => i && !a.g && !p[i - 1].g && a.held && p[i - 1].held);
+        stuck = hung || snagged > 25 ? stuck + 1 : Math.max(0, stuck - 2);
+        if (stuck <= 240) return;
+        const last = p.reduce((q, a) => (ahead([a.x, a.y]) < ahead([q.x, q.y]) ? a : q));
+        const [u, v] = safe.reduce((q, z) => (ahead(z) < ahead(q) ? z : q));
+        const at = last.g ? [last.x, last.y] : [u, v];
+        p.forEach(a => {
+          if (a !== last || !last.g) Object.assign(a, { x: at[0], px: at[0], y: at[1], py: at[1], vx: 0, vy: 0, on: -1 });
         });
         R = [];
+        ropeLen = 150;
         stuck = 0;
-        say('Quedaron separados: vuelven juntos antes del muro');
+        say('La cuerda se enganchó: vuelven a estar juntos');
       }
 
       function stepPowers(L) {
@@ -3520,7 +4191,20 @@
       }
 
       function drawRace() {
-        for (const box of boxes) if (!box.t) bigText('❓', box.x, FLOOR - 92, 30, '#ffc83d');
+        for (const box of boxes) {
+          if (box.t) continue;
+          const y = FLOOR - 92 + (CALM ? 0 : Math.sin(T * 0.06 + box.x) * 3);
+          rr(box.x - 18, y - 18, 36, 36, 9);
+          x.fillStyle = '#ffc83d';
+          x.fill();
+          x.strokeStyle = INK;
+          x.lineWidth = 3;
+          x.stroke();
+          rr(box.x - 13, y - 14, 26, 6, 3);
+          x.fillStyle = 'rgba(255,255,255,.5)';
+          x.fill();
+          bigText('?', box.x, y + 9, 26);
+        }
         for (const q of peels) bigText('🍌', q.x, q.y - 9, 22);
         p.forEach(a => {
           if (a.item) bigText(ICONS[a.item], a.x, a.y - 58, 22);
@@ -3604,7 +4288,7 @@
             solid(a);
           }
         }
-        if (L.fans.some(([u, w, top]) => a.x > u && a.x < u + w && a.y > top)) {
+        if (L.fans.some(([u, w, top, low = 9999, id]) => a.x > u && a.x < u + w && a.y > top && a.y < low && (!id || called('fan', id)))) {
           a.vy = Math.max(-5.2, a.vy - 0.95);
           a.g = false;
         }
@@ -3617,10 +4301,10 @@
           const door = L.portals.find(([u, v]) => Math.abs(a.x - u) < 24 && Math.abs(a.y + 17 - v) < 40);
           if (door) Object.assign(a, { x: door[2], px: door[2], y: FLOOR - 17, py: FLOOR - 17, vy: 0 });
         }
-        if (inputOf(i).u && L.vines.some(([u, top]) => Math.abs(a.x - u) < 17 && a.y > top && a.y < FLOOR)) {
+        if (inputOf(i).u && L.vines.some(([u, top, low = FLOOR]) => Math.abs(a.x - u) < 17 && a.y > top && a.y < low)) {
           a.vy = -3.8;
           // Se agarra: quien llega corriendo no se pasa de largo
-          if (L.vines.some(([u, top]) => Math.abs(a.x - u) < 17 && a.y > top + 24)) a.vx *= 0.7;
+          if (L.vines.some(([u, top, low = FLOOR]) => Math.abs(a.x - u) < 17 && a.y > top + 24 && a.y < low)) a.vx *= 0.7;
         }
       }
 
@@ -3647,6 +4331,8 @@
         const L = LEVELS[lv];
         const worldMaxX = L.worldW - 15;
         const worldMaxY = L.flat ? 455 : L.worldH + 90;
+        const untied = !race && cut();
+        const tight = (a, b) => !untied && b.g && b.y < a.y - 20 && (a.cl >= T - 2 || Math.hypot(a.x - b.x, a.y - b.y) > 110);
         if (autoAI && !ghost) applyAutoAI(L);
         stepWorld(L);
 
@@ -3680,16 +4366,24 @@
             const ice = L.flat && map === 4 && a.y + 17 > FLOOR - 2 && !L.buttons.some(bt => Math.abs(a.x - bt.x) < 60);
             a.vx += (targetVx - a.vx) * (!a.g ? (L.flat ? 0.06 : 0.07) : ice ? (d ? 0.06 : 0.015) : d ? 0.25 : 0.18);
             // Viento de la jungla; sobre un botón no molesta
-            if (L.flat && map === 6 && !L.buttons.some(bt => presses(a, bt))) a.vx += 0.09 * Math.sin(T / 130);
+            if (L.flat && map === 6 && !(L.tall && a.g) && !L.buttons.some(bt => presses(a, bt))) a.vx += 0.09 * Math.sin(T / 130);
             if (jumpPressed) jump(a, i, L);
           }
           a.vy += L.flat && map === 5 ? 0.35 : 0.5;
           // Colgado de la cuerda: mantener saltar para trepar
-          const rescue = L.flat
+          const rescue = L.tall ? false : L.flat
             ? a.y > 288 && p.some(q => q !== a && q.g)
             : p.some(q => q !== a && q.g && q.y < a.y - 4 && a.onT < T - 30 && q.onT < T - 30);
           if (!fail && a.f < MAX_FOOD && jumpPressed && !a.g && !race && rescue && a.vy > 0) {
             a.vy = L.flat ? -0.8 : -0.9;
+          }
+          if (L.tall) {
+            a.vy = Math.min(a.vy, L.glide.some(([u, v]) => a.y > u && a.y < v) ? 5.5 : 11);
+            // Con alguien arriba, se trepa por la cuerda manteniendo saltar
+            if (!fail && jumpPressed && !a.g && a.vy > -2 && ((i && tight(a, p[i - 1])) || (p[i + 1] && tight(a, p[i + 1])))) {
+              a.vy = -2;
+              a.cl = T;
+            }
           }
           a.px = a.x;
           a.py = a.y;
@@ -3697,7 +4391,8 @@
           a.climb = !fail && !!jumpPressed && !!L.b && L.b.some(([q, v, w, h = 130]) => h > 120 && h < 200 && a.y + 17 > v && a.y < v + 130
             && (Math.abs(a.x - (q - 15)) < 6 || Math.abs(a.x - (q + w + 15)) < 6)
             && p.some(o => o !== a && o.g && o.y < v - 10 && o.x > q - 15 && o.x < q + w + 15));
-          if (a.climb) a.vy = -2;
+          // Colgado de una esquina también se trepa manteniendo saltar
+          if (a.climb || (!fail && !race && jumpPressed && !a.g && a.held && a.y + 17 > a.held)) a.vy = -2;
           a.x += a.vx;
           a.y += a.vy;
           a.g = false;
@@ -3712,33 +4407,53 @@
           if (a.jump > 0) a.jump--;
           if (a.slow > 0) a.slow--;
         });
-        if (pot.sin > 0) {
+        if (untied) {
           // Sin cuerda, pero nadie se sale de la pantalla
           const mid = p.reduce((s, a) => s + a.x, 0) / p.length;
-          p.forEach(a => { a.x = Math.max(mid - 370, Math.min(mid + 370, a.x)); });
-          ropeLen = Math.max(150, ...p.slice(1).map((a, i) => Math.hypot(a.x - p[i].x, a.y - p[i].y)));
+          const far = netMode ? 370 : Math.min(370, VIEW_W / 2 - 24);
+          p.forEach(a => { a.x = Math.max(mid - far, Math.min(mid + far, a.x)); });
+          ropeLen = -1;
         } else {
           // La cuerda se estira para trepar, con los poderes y al saltar uno encima de otro
           const most = 150 * (pot.largo > 0 ? 1.5 : 1)
             * (p.some(a => a.climb) ? 1.8 : 1)
             * (p.some(a => !a.g && (a.jump > 0 || T - a.combo < 70)) ? 1.7 : 1);
+          if (ropeLen < 0) ropeLen = ropeNeeded();
           ropeLen = Math.max(most, ropeLen - 1.5);
         }
 
-        for (let it = 0; !race && pot.sin <= 0 && it < 3; it++) {
+        const bends = race || untied ? [] : p.map((b, i) => (i ? bendsOf(p[i - 1], b) : []));
+        snagged = 0;
+        p.forEach(a => { if (a.g || a.y + 17 <= a.held || a.y > a.held + 40) a.held = 0; });
+        for (let it = 0; !race && !untied && it < 3; it++) {
           for (let i = 1; i < p.length; i++) {
             const a = p[i - 1];
             const b = p[i];
-            const dx = b.x - a.x;
-            const dy = b.y - a.y;
-            const d = Math.hypot(dx, dy);
+            // Cada uno tira hacia la primera esquina que tiene la cuerda desde su lado
+            const via = bends[i];
+            const na = via.length ? via[0] : [b.x, b.y];
+            const nb = via.length ? via[via.length - 1] : [a.x, a.y];
+            const da = Math.hypot(na[0] - a.x, na[1] - a.y) || 1;
+            const db = Math.hypot(nb[0] - b.x, nb[1] - b.y) || 1;
+            const d = ropeSpan(a, b, via);
+            if (via.length) { // cuelgan de una esquina
+              const aHangs = !a.g && via[0][1] < a.y + 17;
+              const bHangs = !b.g && nb[1] < b.y + 17;
+              if (d > ropeLen - (aHangs && bHangs ? 45 : 4)) {
+                if (aHangs) a.held = via[0][1]; // se suelta al pasar los pies por encima
+                if (bHangs) b.held = nb[1];
+              }
+            }
             if (d > ropeLen) {
               ropeTaut = true;
-              const m = (d - ropeLen) / 2;
-              const ux = dx / d;
-              const uy = dy / d;
-              const ha = L.flat ? a.y > FLOOR : !a.g && a.y > b.y + 16;
-              const hb = L.flat ? b.y > FLOOR : !b.g && b.y > a.y + 16;
+              if (via.length) snagged = Math.max(snagged, d - ropeLen);
+              const m = via.length ? Math.min(4, (d - ropeLen) / 2) : (d - ropeLen) / 2;
+              const ux = (na[0] - a.x) / da;
+              const uy = (na[1] - a.y) / da;
+              const vx = (nb[0] - b.x) / db;
+              const vy = (nb[1] - b.y) / db;
+              const ha = L.flat && !L.tall ? a.y > FLOOR : !a.g && a.y > b.y + 16;
+              const hb = L.flat && !L.tall ? b.y > FLOOR : !b.g && b.y > a.y + 16;
               const aHeavy = a.f >= MAX_FOOD && ha;
               const bHeavy = b.f >= MAX_FOOD && hb;
               const w = hb && !ha ? 0.2 : ha && !hb ? 1.8 : 1;
@@ -3751,7 +4466,7 @@
               wb *= n2;
 
               const pullAy = aHeavy ? Math.max(0, uy) : uy;
-              const pullBy = bHeavy ? Math.min(0, uy) : uy;
+              const pullBy = bHeavy ? Math.max(0, vy) : vy;
 
               const isRescuePull = (ha && !hb) || (hb && !ha);
               const syncPush = allSameDir ? 1 : (isRescuePull ? 1 : 0.01);
@@ -3761,25 +4476,25 @@
 
               a.x += ux * m * wa * horizScale;
               a.y += pullAy * m * wa;
-              b.x -= ux * m * wb * horizScale;
-              b.y -= pullBy * m * wb;
+              b.x += vx * m * wb * horizScale;
+              b.y += pullBy * m * wb;
 
               if (!allSameDir && !ha && !hb) {
                 if (a.vx * ux < 0) a.vx *= 0.05;
-                if (b.vx * ux > 0) b.vx *= 0.05;
+                if (b.vx * vx < 0) b.vx *= 0.05;
               }
 
               if (aHeavy) a.vy += 0.35;
               if (bHeavy) b.vy += 0.35;
 
               if (!it) {
-                if (hb && a.g) a.vx += Math.sign(dx) * 0.7 * (1 + b.f * 0.05);
-                if (ha && b.g) b.vx -= Math.sign(dx) * 0.7 * (1 + a.f * 0.05);
+                if (hb && a.g) a.vx += Math.sign(ux) * 0.7 * (1 + b.f * 0.05);
+                if (ha && b.g) b.vx += Math.sign(vx) * 0.7 * (1 + a.f * 0.05);
               }
               a.vx += ux * m * 0.15 * mb * (isRescuePull ? 1 : syncPush);
               a.vy += (aHeavy ? Math.max(0, uy) : uy) * m * 0.1 * mb;
-              b.vx -= ux * m * 0.15 * ma * (isRescuePull ? 1 : syncPush);
-              b.vy -= (bHeavy ? Math.min(0, uy) : uy) * m * 0.1 * ma;
+              b.vx += vx * m * 0.15 * ma * (isRescuePull ? 1 : syncPush);
+              b.vy += (bHeavy ? Math.max(0, vy) : vy) * m * 0.1 * ma;
             }
           }
         }
@@ -3805,7 +4520,7 @@
         p.forEach(solid);
         p.forEach(gadgets);
         stackUp();
-        if (L.flat && !race) p.forEach(a => {
+        if (L.flat && !race && !L.tall) p.forEach(a => {
           if (a.x > L.goalX + 70) {
             a.x = L.goalX + 70;
             a.vx = 0;
@@ -3818,7 +4533,7 @@
         }
         if (ghost) return;
         markSafe(L);
-        checkWall(L);
+        checkWall();
         stepPowers(L);
         if (L.flat) {
           collect(L);
@@ -3843,7 +4558,7 @@
           if (Math.abs(a.x - L.goalX) < 55 && a.y < L.goalY && a.y > L.goalY - 120) a.done = true;
         });
 
-        if (p.some(a => a.y > worldMaxY || (inv <= 0 && hit(a))) || (L.flat && p.every(a => a.y > 310 && !a.g))) {
+        if (p.some(a => a.y > worldMaxY || (inv <= 0 && hit(a))) || (L.flat && !L.tall && p.every(a => a.y > 310 && !a.g))) {
           fail = 60;
           lives--;
           p.forEach(a => { a.vy += 4; });
@@ -3859,19 +4574,143 @@
         }
       }
 
+      // ---- POR DÓNDE PASA LA CUERDA ----
+      // Las puertas dejan un hueco abajo, y por ahí pasa la cuerda
+      const GATE_GAP = 12;
+      const gateBox = (gt, i) => {
+        const up = gateState[i] ? gateState[i].openAmt : 0;
+        if (gt.lie) return hatchBox(gt, i);
+        const top = up < 20 && !gt.low ? -900 : gt.y - 14;
+        return [gt.x, top, gt.w, gt.y + gt.h - up - GATE_GAP - top];
+      };
+
+      // Lo que la cuerda tiene que rodear: suelo, muros, repisas y cajas (y puertas, al dibujarla)
+      function ropeWalls(x0, x1, y0, y1, doors) {
+        const L = LEVELS[lv];
+        let list = L.flat
+          ? floorSegs().concat(L.b.map(([u, v, w, h = 130]) => [u, v, w, h]), ledges().map(([u, v, w]) => [u, v, w, 22]), crates.map(crateBox))
+          : L.p;
+        if (L.flat) L.gates.forEach((gt, i) => { if (gt.lie || doors) list.push(gateBox(gt, i)); });
+        return list.filter(([u, v, w, h]) => u < x1 && u + w > x0 && v < y1 && v + h > y0);
+      }
+
+      // ¿El tramo de (x0, y0) a (x1, y1) se mete en el muro más de `m` puntos?
+      function crosses(x0, y0, x1, y1, [u, v, w, h], m) {
+        const u0 = u + m;
+        const u1 = u + w - m;
+        const v0 = v + m;
+        const v1 = v + h - m;
+        if ((x0 <= u0 && x1 <= u0) || (x0 >= u1 && x1 >= u1) || (y0 <= v0 && y1 <= v0) || (y0 >= v1 && y1 >= v1)) return false;
+        let from = 0;
+        let to = 1;
+        const dx = x1 - x0;
+        const dy = y1 - y0;
+        if (Math.abs(dx) > 1e-9) {
+          from = Math.max(from, Math.min((u0 - x0) / dx, (u1 - x0) / dx));
+          to = Math.min(to, Math.max((u0 - x0) / dx, (u1 - x0) / dx));
+        }
+        if (Math.abs(dy) > 1e-9) {
+          from = Math.max(from, Math.min((v0 - y0) / dy, (v1 - y0) / dy));
+          to = Math.min(to, Math.max((v0 - y0) / dy, (v1 - y0) / dy));
+        }
+        if (from >= to) return false;
+        return true;
+      }
+
+      // Esquinas por las que dobla la cuerda más corta entre dos puntos ([] si va recta)
+      function ropeBends(x0, y0, x1, y1, doors) {
+        const l = Math.min(x0, x1);
+        const r = Math.max(x0, x1);
+        const t0 = Math.min(y0, y1);
+        const b = Math.max(y0, y1);
+        const free = q => !crosses(x0, y0, x0 + 0.01, y0, q, 1) && !crosses(x1, y1, x1 + 0.01, y1, q, 1);
+        if (!ropeWalls(l, r, t0, b, doors).some(q => crosses(x0, y0, x1, y1, q, 1) && free(q))) return [];
+        return (Math.hypot(x1 - x0, y1 - y0) < 400 && ropePath(x0, y0, x1, y1, doors, free, 420)) || ropePath(x0, y0, x1, y1, doors, free, 0) || [];
+      }
+
+      function ropePath(x0, y0, x1, y1, doors, free, most) {
+        const near = most ? Math.sqrt(most * most - (x1 - x0) ** 2 - (y1 - y0) ** 2) / 2 + 4 : 220;
+        const walls = ropeWalls(Math.min(x0, x1) - near, Math.max(x0, x1) + near, Math.min(y0, y1) - near, Math.max(y0, y1) + near, doors).filter(free);
+        const spots = [[x0, y0]];
+        for (const [u, v, w, h] of walls) {
+          for (const c of [[u - 2, v - 2], [u + w + 2, v - 2], [u - 2, v + h + 2], [u + w + 2, v + h + 2]]) {
+            if (most && Math.hypot(c[0] - x0, c[1] - y0) + Math.hypot(c[0] - x1, c[1] - y1) > most) continue;
+            if (!walls.some(([q, e, z, k]) => c[0] > q && c[0] < q + z && c[1] > e && c[1] < e + k)) spots.push(c);
+          }
+        }
+        spots.push([x1, y1]);
+        const end = spots.length - 1;
+        const far = spots.map((_, i) => (i ? Infinity : 0));
+        const left = spots.map(([q, e]) => Math.hypot(x1 - q, y1 - e)); // lo que falta, en línea recta
+        const via = [];
+        const done = [];
+        for (;;) {
+          let i = -1;
+          for (let j = 0; j <= end; j++) if (!done[j] && far[j] < Infinity && (i < 0 || far[j] + left[j] < far[i] + left[i])) i = j;
+          if (i < 0 || (most && far[i] + left[i] > most)) return null; // sin salida: que vaya recta
+          if (i === end) break;
+          done[i] = true;
+          const [u, v] = spots[i];
+          for (let j = 1; j <= end; j++) {
+            if (done[j]) continue;
+            const q = spots[j][0];
+            const e = spots[j][1];
+            const d = far[i] + Math.hypot(q - u, e - v);
+            if (d >= far[j] || d + left[j] >= far[end] || walls.some(z => crosses(u, v, q, e, z, 1))) continue;
+            far[j] = d;
+            via[j] = i;
+          }
+        }
+        const out = [];
+        for (let i = via[end]; i; i = via[i]) out.unshift(spots[i]);
+        return out;
+      }
+
+      const pathLen = pts => pts.reduce((d, q, i) => (i ? d + Math.hypot(q[0] - pts[i - 1][0], q[1] - pts[i - 1][1]) : 0), 0);
+      const bendsOf = (a, b) => (LEVELS[lv].flat ? ropeBends(a.x, a.y, b.x, b.y) : []);
+      // Cuerda que gastan dos jugadores; al doblar por una esquina da un poco más de sí
+      const ropeSpan = (a, b, via) => {
+        const straight = Math.hypot(b.x - a.x, b.y - a.y);
+        return via.length ? Math.max(straight, pathLen([[a.x, a.y], ...via, [b.x, b.y]]) - 45) : straight;
+      };
+      // Cuánta cuerda hace falta tal como están ahora
+      const ropeNeeded = () => Math.max(150, ...p.slice(1).map((b, i) => ropeSpan(p[i], b, bendsOf(p[i], b))));
+
+      // Reparte los nudos de la cuerda por su camino, con uno justo en cada esquina
+      function layRope(q, pts) {
+        const total = pathLen(pts) || 1;
+        const N = q.length - 1;
+        let j = 0;
+        let run = 0;
+        for (let i = 1; i < pts.length; i++) {
+          const [u, v] = pts[i - 1];
+          const [z, e] = pts[i];
+          run += Math.hypot(z - u, e - v);
+          const last = i === pts.length - 1 ? N : Math.max(j + 1, Math.min(N - (pts.length - 1 - i), Math.round(run / total * N)));
+          for (let k2 = j; k2 <= last; k2++) {
+            const f = (k2 - j) / (last - j);
+            Object.assign(q[k2], { x: u + (z - u) * f, y: v + (e - v) * f });
+          }
+          j = last;
+        }
+        for (const o of q) { o.px = o.x; o.py = o.y; }
+      }
+
       function cuerda() {
-        if (race || pot.sin > 0) {
+        if (race || cut()) {
           R = [];
           return;
         }
         const x0 = Math.min(...p.map(a => a.x)) - 250;
         const x1 = Math.max(...p.map(a => a.x)) + 250;
-        const near = plats().filter(([px, , pw]) => px < x1 && px + pw > x0);
+        const near = plats().concat((LEVELS[lv].gates || []).map(gateBox)).filter(([px, , pw]) => px < x1 && px + pw > x0);
         for (let i = 1; i < p.length; i++) {
           const a = p[i - 1];
           const b = p[i];
           const N = 16;
           const land = near.filter(([px, , pw]) => px < Math.max(a.x, b.x) + 90 && px + pw > Math.min(a.x, b.x) - 90);
+          const path = [[a.x, a.y + 8], ...ropeBends(a.x, a.y + 8, b.x, b.y + 8, true), [b.x, b.y + 8]];
+          const long = path.length > 2 ? Math.max(ropeLen, pathLen(path)) : ropeLen;
           if (R[i - 1] && Math.hypot(R[i - 1][0].x - a.x, R[i - 1][0].y - a.y) > 200) R[i - 1] = null;
           const q = R[i - 1] || (R[i - 1] = Array.from({ length: N + 1 }, (_, j) => {
             const u = a.x + (b.x - a.x) * j / N;
@@ -3895,7 +4734,7 @@
               const dx = n2.x - m.x;
               const dy = n2.y - m.y;
               const d = Math.hypot(dx, dy) || 1;
-              const f = (d - ropeLen / N) / d / 2;
+              const f = (d - long / N) / d / 2;
               if (f > 0) {
                 m.x += dx * f;
                 m.y += dy * f;
@@ -3925,6 +4764,12 @@
               }
             }
           }
+          // Si algún tramo quedó atravesando algo, la cuerda se vuelve a tender rodeándolo
+          const xs = q.map(o => o.x);
+          const ys = q.map(o => o.y);
+          const walls = ropeWalls(Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys), true);
+          if ((path.length > 2 && pathLen(path) > long * 0.93)
+            || q.some((o, j) => j && walls.some(w => crosses(q[j - 1].x, q[j - 1].y, o.x, o.y, w, 4)))) layRope(q, path);
         }
       }
 
@@ -4054,9 +4899,19 @@
           add('#fff6ea', () => oval(back * 24, -15.5, 4.5, 4.2));
         } else if (nom === 'Conejo') {
           add('#ffffff', () => oval(back * 13, -8, 4.5, 4.5));
-        } else if (nom === 'Unicornio') {
-          add('#ff8fc7', () => oval(back * 17, -9, 8, 4, back * -0.5));
-          add('#ff8fc7', () => { oval(hx + back * 14, H - 9, 7, 7); oval(hx + back * 18, H + 1, 6, 7); });
+        } else if (nom === 'Mono') {
+          add(c, () => { oval(back * 17, -9, 8, 3, back * -0.5); oval(back * 24, -16, 3.2, 7); oval(back * 21, -23, 5, 3); });
+          for (const d of [-1, 1]) add(c, () => oval(hx + d * 20, H - 1, 7.5, 8));
+        } else if (nom === 'Elefante') {
+          add(c, () => oval(back * 15, -8, 6, 2.4, back * 0.7));
+          for (const d of [-1, 1]) add(c, () => oval(hx + d * 21, H - 1, 10, 13, d * -0.15));
+        } else if (nom === 'Ratón') {
+          add('#ff9db8', () => { oval(back * 17, -6, 9, 2.4, back * -0.4); oval(back * 25, -12, 2.4, 5); });
+          for (const d of [-1, 1]) add(c, () => oval(hx + d * 16, H - 16, 11, 11));
+        } else if (nom === 'Mapache') {
+          add(c, () => oval(back * 19, -13, 12, 6, back * -0.7));
+        } else if (nom === 'Oveja') {
+          add(c, () => { for (let j = 0; j < 7; j++) oval(Math.cos(j * TAU / 7) * bw, -11 + Math.sin(j * TAU / 7) * 8, 5.5, 5.5); });
         }
         if (nom === 'Tigre') add(c, () => { oval(back * 17, -11, 9, 3.6, back * -0.9); oval(back * 22, -18, 3.8, 5); });
         else if (nom === 'León') {
@@ -4067,20 +4922,21 @@
         else if (nom === 'Pollito') add(c, () => { oval(hx - 3, H - 18, 3, 7, -0.4); oval(hx + 3, H - 18, 3, 7, 0.4); });
         if (t === 'cerdo') for (const d of [-1, 1]) add(o, () => poly([[hx + d * 17, H - 7], [hx + d * 18, H - 21], [hx + d * 5, H - 15]]));
         if (t === 'capibara') for (const d of [-1, 1]) add(o, () => oval(hx + d * 13, H - 14, 5, 5));
-        if (t === 'pico' || t === 'cuerno') {
-          const col = t === 'pico' ? o : c;
-          for (const d of [-1, 1]) add(col, () => poly([[hx + d * 18, H - 5], [hx + d * 16, H - 26], [hx + d * 3, H - 14]]));
+        if (t === 'pico') {
+          for (const d of [-1, 1]) add(o, () => poly([[hx + d * 18, H - 5], [hx + d * 16, H - 26], [hx + d * 3, H - 14]]));
         }
-        if (t === 'cuerno') add(o, () => poly([[hx - 4.5, H - 14], [hx, H - 35], [hx + 4.5, H - 14]]));
         if (t === 'redonda' && !rana) for (const d of [-1, 1]) add(o, () => oval(hx + d * 14, H - 13, 7.5, 7.5));
         if (t === 'larga') for (const d of [-1, 1]) add(c, () => oval(hx + d * 8, H - 25, 5.5, 15, d * 0.16));
         for (const d of [-1, 1]) {
           const fx0 = d * (7.5 + a.f * 0.9) + (walk ? d * Math.cos(a.x * 0.22) * 6 : a.g ? 0 : d * 2);
           const fy = -4 - (walk ? Math.max(0, d * f) * 7 : a.g ? 0 : -2);
-          add(beak ? '#ffaa1d' : t === 'cuerno' ? c : o, () => oval(fx0, fy, 6.5, 4.5));
+          add(beak ? '#ffaa1d' : o, () => oval(fx0, fy, 6.5, 4.5));
         }
         add(c, () => oval(0, -11, bw, 10.5));
-        add(c, () => oval(hx, H, 19.5, 17.5));
+        const wool = nom === 'Oveja';
+        if (wool) for (const d of [-1, 1]) add(o, () => oval(hx + d * 20, H - 1, 7, 4.5, d * 0.35));
+        add(wool ? o : c, () => oval(hx, H, 19.5, 17.5));
+        if (wool) add(c, () => { for (const [u, v, r] of [[-14, -9, 7], [-7, -15, 8], [2, -17, 8], [10, -13, 7.5], [16, -7, 5.5]]) oval(hx + u, H + v, r, r); });
         if (rana) for (const d of [-1, 1]) add(c, () => oval(hx + d * 10, H - 14, 8, 8));
         if (t === 'perro') for (const d of [-1, 1]) add(o, () => oval(hx + d * 17, H - 2, 6, 12, d * -0.25));
 
@@ -4102,7 +4958,7 @@
         x.stroke();
 
         // Interior de las orejas
-        const inner = { Gato: '#ffd0a1', Conejo: '#ff7fb0', Unicornio: '#ff8fc7' }[nom];
+        const inner = { Gato: '#ffd0a1', Conejo: '#ff7fb0' }[nom];
         if (inner && t !== 'larga') {
           x.fillStyle = inner;
           x.beginPath();
@@ -4110,6 +4966,13 @@
           x.fill();
         }
         if (t === 'larga') ovalFill(inner, [hx - 8, H - 26, 2.4, 10, -0.16], [hx + 8, H - 26, 2.4, 10, 0.16]);
+        if (nom === 'Mono') ovalFill('#f3cfa3', [hx - 21, H - 1, 4, 4.8], [hx + 21, H - 1, 4, 4.8]);
+        if (nom === 'Elefante') ovalFill('#f7bccb', [hx - 23, H, 5, 8, 0.15], [hx + 23, H, 5, 8, -0.15]);
+        if (nom === 'Ratón') ovalFill('#ffb6c9', [hx - 17, H - 17, 6.4, 6.4], [hx + 17, H - 17, 6.4, 6.4]);
+        if (nom === 'Mapache') {
+          ovalFill('#e9ebf2', [hx - 14, H - 14, 3.4, 3.4], [hx + 14, H - 14, 3.4, 3.4]);
+          ovalFill(o, [back * 17, -11.5, 2, 5.2, back * -0.7], [back * 23, -17, 2, 4.6, back * -0.7]);
+        }
         if (nom === 'Oso') ovalFill('#e6bd8f', [hx - 14, H - 14, 3.6, 3.6], [hx + 14, H - 14, 3.6, 3.6]);
 
         // Cara, recortada a la cabeza
@@ -4122,7 +4985,12 @@
         ovalFill('rgba(255,255,255,.28)', [hx - 7, H - 11, 7, 3.6, -0.5]);
         if (nom === 'Zorro') ovalFill('#fff6ea', [m - 11, H + 9, 10, 8.5], [m + 11, H + 9, 10, 8.5], [m, H + 11, 6, 7]);
         else if (nom === 'Pingüino') ovalFill('#ffffff', [m - 7, H + 2, 8.5, 9.5], [m + 7, H + 2, 8.5, 9.5], [m, H + 8, 11, 7]);
-        else if (!rana) ovalFill(nom === 'Panda' ? '#ffffff' : '#fff6ea', [m, H + 7, 8.5, 6.5]);
+        else if (nom === 'Mono') ovalFill('#f3cfa3', [m - 7, H - 1, 8, 8.5], [m + 7, H - 1, 8, 8.5], [m, H + 8, 12.5, 8]);
+        else if (nom === 'Mapache') {
+          ovalFill('#f2f3f8', [m - 9, H - 3, 10, 9], [m + 9, H - 3, 10, 9], [m, H + 8, 9.5, 7]);
+          ovalFill(o, [m - 9, H, 8.5, 5.6, 0.25], [m + 9, H, 8.5, 5.6, -0.25]);
+          ovalFill(c, [hx, H - 12, 3.4, 9]);
+        } else if (!rana && nom !== 'Elefante') ovalFill(nom === 'Panda' ? '#ffffff' : '#fff6ea', [m, H + 7, 8.5, 6.5]);
         if (nom === 'Tigre') {
           ovalFill('#2b1608', [hx, H - 14, 1.8, 5], [hx - 6, H - 14, 1.6, 4, -0.3], [hx + 6, H - 14, 1.6, 4, 0.3],
             [hx - 18, H - 1, 4.5, 1.5], [hx + 18, H - 1, 4.5, 1.5], [hx - 17, H + 4, 4, 1.4], [hx + 17, H + 4, 4, 1.4]);
@@ -4134,7 +5002,7 @@
         // Ojos
         const ex = rana ? 10 : 7.2;
         const ey = rana ? H - 14 : H - 1;
-        const white = rana || nom === 'Panda';
+        const white = rana || nom === 'Panda' || nom === 'Mapache';
         if (white) ovalFill('#ffffff', [m - ex, ey, rana ? 5.6 : 4, rana ? 5.6 : 4.6], [m + ex, ey, rana ? 5.6 : 4, rana ? 5.6 : 4.6]);
         x.strokeStyle = INK;
         x.lineWidth = 2.4;
@@ -4160,6 +5028,31 @@
 
         // Nariz y boca
         const my = H + (rana ? 5 : 7);
+        if (nom === 'Elefante') { // la trompa hace de nariz y boca
+          const side = face < -0.2 ? -1 : 1;
+          for (const [w, col] of [[11.5, INK], [7.5, c]]) {
+            x.strokeStyle = col;
+            x.lineWidth = w;
+            x.beginPath();
+            x.moveTo(m, H + 4);
+            x.quadraticCurveTo(m, H + 15, m + side * 8, H + (s.mood === 'win' ? 9 : 14));
+            x.stroke();
+          }
+          x.strokeStyle = '#7f9bc2';
+          x.lineWidth = 1.4;
+          x.beginPath();
+          for (const y of [7, 10.5]) { x.moveTo(m - 2.6, H + y); x.lineTo(m + 2.6, H + y); }
+          x.stroke();
+          x.restore();
+          return;
+        }
+        if (nom === 'Ratón') {
+          x.lineWidth = 1.2;
+          x.beginPath();
+          for (const d of [-1, 1]) for (const v of [-1.5, 2.5]) { x.moveTo(m + d * 9, H + 6 + v * 0.4); x.lineTo(m + d * 18, H + 6 + v); }
+          x.stroke();
+          ovalFill('#ff7d9f', [m, H + 3.6, 3, 2.2]);
+        }
         if (nom === 'Cerdo') {
           ovalFill(o, [m, H + 4, 6, 4.2]);
           ovalFill('#7a2440', [m - 2.2, H + 4, 1.1, 1.7], [m + 2.2, H + 4, 1.1, 1.7]);
@@ -4172,7 +5065,7 @@
           x.fill();
           x.lineWidth = 1.6;
           x.stroke();
-        } else if (!rana) {
+        } else if (!rana && nom !== 'Ratón') {
           ovalFill('#5a2a2a', [m, H + 4, 2.7, 1.9]);
         }
         if (s.mood === 'sad' || (!a.g && s.mood !== 'win')) {
@@ -4583,15 +5476,13 @@
       }
 
       function track(px, py, ax, ay) {
-        x.strokeStyle = 'rgba(28,42,74,.4)';
-        x.lineWidth = 3;
+        x.strokeStyle = 'rgba(28,42,74,.16)';
+        x.lineWidth = 5;
         x.lineCap = 'round';
-        x.setLineDash([1, 8]);
         x.beginPath();
         x.moveTo(px - ax, py - ay);
         x.lineTo(px + ax, py + ay);
         x.stroke();
-        x.setLineDash([]);
       }
 
       function plank([px, py, pw, ph]) {
@@ -4704,42 +5595,53 @@
       function gate(gt, up) {
         const shut = up < gt.maxOpen * 0.6;
         const top = gt.y - up;
+        const alone = gt.mode === 'timer' && gateState[LEVELS[lv].gates.indexOf(gt)];
+        if (alone && alone.t > 0) { // lo que le queda abierta
+          const u = gt.x + gt.w / 2;
+          dot(u, gt.y - 40, 19, INK);
+          dot(u, gt.y - 40, 16, '#ffffff');
+          x.fillStyle = alone.t < 90 ? '#ff4757' : '#3ddc63';
+          x.beginPath();
+          x.moveTo(u, gt.y - 40);
+          x.arc(u, gt.y - 40, 14, -Math.PI / 2, -Math.PI / 2 + TAU * alone.t / gt.time);
+          x.fill();
+        }
         x.save();
         x.save();
         x.beginPath();
         x.rect(gt.x - 10, gt.y - 2, gt.w + 20, gt.h + 10); // al abrirse se guarda en el dintel
         x.clip();
-        rr(gt.x, top, gt.w, gt.h, 5);
+        rr(gt.x, top, gt.w, gt.h - GATE_GAP, 5);
         x.fillStyle = shut ? '#e8344f' : '#3ddc63';
         x.fill();
         x.save();
         x.clip();
         x.fillStyle = 'rgba(255,255,255,.85)';
         x.beginPath();
-        for (let y = top - 20; y < top + gt.h + 20; y += 30) poly([[gt.x, y + 20], [gt.x + gt.w, y], [gt.x + gt.w, y + 13], [gt.x, y + 33]]);
+        for (let y = top - 20; y < top + gt.h; y += 30) poly([[gt.x, y + 20], [gt.x + gt.w, y], [gt.x + gt.w, y + 13], [gt.x, y + 33]]);
         x.fill();
         x.restore();
-        rr(gt.x, top, gt.w, gt.h, 5);
+        rr(gt.x, top, gt.w, gt.h - GATE_GAP, 5);
         x.strokeStyle = INK;
         x.lineWidth = 3;
         x.stroke();
         x.restore();
-        if (up < 20) { // cerrada tampoco se pasa por encima
-          x.strokeStyle = 'rgba(232,52,79,.55)';
-          x.lineWidth = 6;
-          x.setLineDash([4, 14]);
-          x.beginPath();
-          x.moveTo(gt.x + gt.w / 2, gt.y - 60);
-          x.lineTo(gt.x + gt.w / 2, gt.y - 500);
-          x.stroke();
-          x.setLineDash([]);
-          x.strokeStyle = INK;
-          x.lineWidth = 3;
+        // Cerrada tampoco se pasa por encima: solo se ve cuando alguien choca ahí arriba
+        if (up < 20 && !gt.low) for (const a of p) {
+          if (a.y + 17 > gt.y || Math.abs(a.x - gt.x - gt.w / 2) > gt.w / 2 + 16) continue;
+          const glow = x.createLinearGradient(0, a.y - 60, 0, a.y + 60);
+          glow.addColorStop(0, 'rgba(255,200,61,0)');
+          glow.addColorStop(0.5, 'rgba(255,200,61,.85)');
+          glow.addColorStop(1, 'rgba(255,200,61,0)');
+          x.fillStyle = glow;
+          x.fillRect(gt.x + 5, a.y - 60, gt.w - 10, Math.min(120, gt.y - a.y + 50));
         }
-        rr(gt.x - 8, gt.y - 14, gt.w + 16, 18, 6);
-        x.fillStyle = '#ffc83d';
-        x.fill();
-        x.stroke();
+        if (!gt.low) {
+          rr(gt.x - 8, gt.y - 14, gt.w + 16, 18, 6);
+          x.fillStyle = '#ffc83d';
+          x.fill();
+          x.stroke();
+        }
         x.restore();
       }
 
@@ -4842,27 +5744,30 @@
         x.stroke();
       }
 
-      function fan(L, [u, w, top]) {
-        const grounded = L.seg.some(([a, b]) => u + w / 2 > a && u + w / 2 < b);
-        const g = x.createLinearGradient(0, top, 0, FLOOR);
+      function fan(L, [u, w, top, low = FLOOR, id]) {
+        const grounded = L.tall || L.seg.some(([a, b]) => u + w / 2 > a && u + w / 2 < b);
+        const on = !id || called('fan', id);
+        const g = x.createLinearGradient(0, top, 0, low);
+        if (!on) x.globalAlpha = 0.25;
         g.addColorStop(0, 'rgba(255,255,255,0)');
         g.addColorStop(1, 'rgba(255,255,255,.4)');
         x.fillStyle = g;
-        x.fillRect(u, top, w, (grounded ? FLOOR : FLOOR + 60) - top);
+        x.fillRect(u, top, w, (grounded ? low : FLOOR + 60) - top);
         x.strokeStyle = 'rgba(255,255,255,.8)';
         x.lineWidth = 3;
         x.lineCap = 'round';
         x.beginPath();
         for (let j = 0; j < 7; j++) {
           const q = u + 8 + hash(j * 3 + u) * (w - 16);
-          const y = FLOOR - mod(T * 4 + j * 47, FLOOR - top - 10);
+          const y = low - mod(on ? T * 4 + j * 47 : j * 47, low - top - 10);
           x.moveTo(q, y);
           x.lineTo(q, y - 15);
         }
         x.stroke();
         const c = u + w / 2;
-        const y = grounded ? FLOOR - 7 : FLOOR + 52;
-        const spin = Math.cos(T * 0.45) * w * 0.36;
+        x.globalAlpha = 1;
+        const y = grounded ? low - 7 : FLOOR + 52;
+        const spin = Math.cos(on ? T * 0.45 : 0.6) * w * 0.36;
         ovalFill('#dfe6f2', [c - spin / 2, y - 5, Math.abs(spin) / 2 + 2, 4], [c + spin / 2, y - 5, Math.abs(spin) / 2 + 2, 4]);
         rr(c - w * 0.42, y, w * 0.84, 9, 4);
         x.fillStyle = '#38bdf8';
@@ -4903,29 +5808,28 @@
 
       function beam(q) {
         const t = beamT(q);
+        const [y0, y1] = q[4] === undefined ? [34, FLOOR] : [q[4], q[5]];
         x.lineCap = 'round';
         if (t < q[2]) {
           for (const [w, c] of [[15, 'rgba(255,60,100,.3)'], [7, '#ff3b6b'], [2.5, '#ffffff']]) {
             x.strokeStyle = c;
             x.lineWidth = w + (CALM ? 0 : Math.sin(T * 0.7) * 1.2);
             x.beginPath();
-            x.moveTo(q[0], 50);
-            x.lineTo(q[0], FLOOR - 6);
+            x.moveTo(q[0], y0 + 16);
+            x.lineTo(q[0], y1 - 6);
             x.stroke();
           }
         } else if (t > q[1] - 36) { // avisa antes de encenderse
           x.strokeStyle = `rgba(255,60,100,${Math.floor(T / 5) % 2 ? 0.75 : 0.25})`;
           x.lineWidth = 2;
-          x.setLineDash([5, 9]);
           x.beginPath();
-          x.moveTo(q[0], 50);
-          x.lineTo(q[0], FLOOR - 6);
+          x.moveTo(q[0], y0 + 16);
+          x.lineTo(q[0], y1 - 6);
           x.stroke();
-          x.setLineDash([]);
         }
         x.strokeStyle = INK;
         x.lineWidth = 3;
-        for (const [y, h] of [[34, 18], [FLOOR - 9, 11]]) {
+        for (const [y, h] of [[y0, 18], [y1 - 9, 11]]) {
           rr(q[0] - 14, y, 28, h, 5);
           x.fillStyle = t < q[2] ? '#ff3b6b' : '#8fa3c8';
           x.fill();
@@ -4971,12 +5875,12 @@
         else starShape(u, y, 15, '#ffd23f');
       }
 
-      function lift([u, v, w, high], up) {
+      function lift([u, v, w, high, load], up, called) {
         const y = v - up;
         x.strokeStyle = 'rgba(28,42,74,.35)';
         x.lineWidth = 4;
         x.beginPath();
-        for (const q of [u + 8, u + w - 8]) { x.moveTo(q, FLOOR); x.lineTo(q, v - high - 14); }
+        for (const q of [u + 8, u + w - 8]) { x.moveTo(q, high > 0 ? v + 6 : v - 20); x.lineTo(q, high > 0 ? v - high - 14 : v - high + 30); }
         x.stroke();
         rr(u, y, w, 16, 6);
         x.fillStyle = '#ffc83d';
@@ -4989,25 +5893,192 @@
         for (let q = u + 24; q < u + w - 16; q += 28) { x.moveTo(q - 6, y + 11); x.lineTo(q, y + 5); x.lineTo(q + 6, y + 11); }
         x.stroke();
         const on = p.filter(a => rides(a, u, w, y)).length;
+        if (called) return;
+        if (load) { // pide a todos y, además, la caja
+          const set = crates.filter((c, j) => Math.abs(c.y + crateR(j) - y) < 5 && c.x - crateR(j) > u - 4 && c.x + crateR(j) < u + w + 4);
+          const up = p.filter(a => rides(a, u, w, y) || set.some(c => rides(a, c.x - 22, 44, c.y - 22))).length;
+          const list = p.map((_, j) => j < up).concat(Array.from({ length: load }, (_, j) => j < set.length));
+          list.forEach((ok, j) => {
+            const q = u + w / 2 + (j - (list.length - 1) / 2) * 28;
+            dot(q, y - 118, 12.5, INK);
+            dot(q, y - 118, 10, ok ? '#3ddc63' : '#fff6ea');
+            if (j < p.length) paw(q, y - 117, 0.66, INK);
+            else { rr(q - 5.5, y - 123.5, 11, 11, 2); x.fillStyle = '#b56f3a'; x.fill(); x.strokeStyle = INK; x.lineWidth = 2; x.stroke(); }
+          });
+          return;
+        }
         if (on && on < p.length) bigText(`${on}/${p.length} 🐾`, u + w / 2, y - 84, 20, '#ffc83d');
       }
 
-      function crate({ x: u, y: v }) {
-        rr(u - 22, v - 22, 44, 44, 5);
-        x.fillStyle = '#c98a4b';
+      function crate(c, i) {
+        const q = LEVELS[lv].crates[i];
+        const r = q.r || 22;
+        const need = q.need ? Math.min(q.need, p.length) : 0;
+        const hands = need && c.push ? Math.max(...c.push) : 0;
+        // Si faltan manos, la grande solo tiembla
+        const u = c.x + (hands && hands < need && !CALM ? Math.sin(T * 1.7) * 1.4 : 0);
+        const v = c.y;
+        rr(u - r, v - r, r * 2, r * 2, 5);
+        x.fillStyle = need ? '#b56f3a' : '#c98a4b';
         x.fill();
         x.strokeStyle = '#8a5526';
         x.lineWidth = 5;
         x.beginPath();
-        x.moveTo(u - 15, v - 15); x.lineTo(u + 15, v + 15);
-        x.moveTo(u + 15, v - 15); x.lineTo(u - 15, v + 15);
+        x.moveTo(u - r + 7, v - r + 7); x.lineTo(u + r - 7, v + r - 7);
+        x.moveTo(u + r - 7, v - r + 7); x.lineTo(u - r + 7, v + r - 7);
         x.stroke();
-        rr(u - 17, v - 17, 34, 34, 3);
+        rr(u - r + 5, v - r + 5, r * 2 - 10, r * 2 - 10, 3);
         x.stroke();
-        rr(u - 22, v - 22, 44, 44, 5);
+        rr(u - r, v - r, r * 2, r * 2, 5);
         x.strokeStyle = INK;
         x.lineWidth = 3;
         x.stroke();
+        for (let j = 0; j < need; j++) { // una huella por cada uno que hace falta
+          const cx = u + (j - (need - 1) / 2) * 23;
+          dot(cx, v, 11.5, INK);
+          dot(cx, v, 9.5, j < hands ? '#3ddc63' : '#fff6ea');
+          paw(cx, v + 1, 0.62, INK);
+        }
+      }
+
+      function paw(u, v, s, c) {
+        ovalFill(c, [u, v + 3 * s, 6 * s, 4.6 * s], [u - 8 * s, v - 4 * s, 2.6 * s, 3.2 * s], [u - 3 * s, v - 8 * s, 2.6 * s, 3.4 * s], [u + 3 * s, v - 8 * s, 2.6 * s, 3.4 * s], [u + 8 * s, v - 4 * s, 2.6 * s, 3.2 * s]);
+      }
+
+      // Balancín
+      function flipBoard(q, side) {
+        const [cx, base] = q;
+        x.fillStyle = '#8fa3c8';
+        x.strokeStyle = INK;
+        x.lineWidth = 3;
+        x.lineJoin = 'round';
+        x.beginPath();
+        poly([[cx - 15, base], [cx, base - 25], [cx + 15, base]]);
+        x.fill();
+        x.stroke();
+        x.save();
+        x.translate(cx, base - 21);
+        x.rotate(Math.atan2(side * 18, FLIP));
+        rr(-FLIP - 6, -5, FLIP * 2 + 12, 10, 4);
+        x.fillStyle = '#ffc83d';
+        x.fill();
+        x.stroke();
+        for (const d of [-1, 1]) {
+          rr(d * (FLIP - 12) - 13, -9, 26, 6, 3);
+          x.fillStyle = '#ff4766';
+          x.fill();
+          x.stroke();
+        }
+        x.restore();
+      }
+
+      // Trampilla en el suelo
+      function hatch(gt, i) {
+        const [u, v, w, h] = hatchBox(gt, i);
+        const shut = gateState[i] && gateState[i].openAmt < gt.maxOpen * 0.6;
+        if (w > 4) {
+          x.save();
+          rr(u, v, w, h, 5);
+          x.fillStyle = shut ? '#e8344f' : '#3ddc63';
+          x.fill();
+          x.clip();
+          x.fillStyle = 'rgba(255,255,255,.85)';
+          x.beginPath();
+          for (let q = gt.x - 20; q < gt.x + gt.w + 20; q += 30) poly([[q + 12, v], [q + 25, v], [q + 13, v + h], [q, v + h]]);
+          x.fill();
+          x.restore();
+          rr(u, v, w, h, 5);
+          x.strokeStyle = INK;
+          x.lineWidth = 3;
+          x.stroke();
+        }
+        for (const q of [gt.x - 5, gt.x + gt.w - 5]) {
+          rr(q, v - 4, 10, h + 8, 4);
+          x.fillStyle = '#ffc83d';
+          x.fill();
+          x.strokeStyle = INK;
+          x.lineWidth = 3;
+          x.stroke();
+        }
+      }
+
+      // Placa para todo el equipo: una huella por jugador
+      function plate(gt, open) {
+        const [u, v, w] = gt.area;
+        const on = open ? p.length : countIn(gt);
+        const c = u + w / 2;
+        p.forEach((_, j) => {
+          const q = c + (j - (p.length - 1) / 2) * 30;
+          dot(q, v - 118, 13, INK);
+          dot(q, v - 118, 10.5, j < on ? '#3ddc63' : '#fff6ea');
+          paw(q, v - 117, 0.7, INK);
+        });
+      }
+
+      // Sensor de la torre humana
+      function sensor(gt, gs) {
+        const [u, v] = sensorAt(gt);
+        const full = gs.open ? 1 : (gs.t || 0) / TOWER_T;
+        x.lineWidth = 9;
+        x.strokeStyle = INK;
+        x.beginPath();
+        x.arc(u, v, 27, 0, TAU);
+        x.stroke();
+        x.lineWidth = 5;
+        x.strokeStyle = '#ffffff';
+        x.stroke();
+        x.strokeStyle = '#3ddc63';
+        x.beginPath();
+        x.arc(u, v, 27, -Math.PI / 2, -Math.PI / 2 + TAU * full);
+        x.stroke();
+        if (!full) {
+          x.globalAlpha = 0.45 + 0.25 * Math.sin(T * 0.08);
+          paw(u, v + 1, 1.5, '#ffffff');
+          x.globalAlpha = 1;
+        }
+      }
+
+      // Secuencia: sobre el botón que toca sale la cara de quien tiene que pisarlo
+      function memo(gt, gs, mine) {
+        const seq = memoSeq(gt);
+        const lit = memoLit(gt, gs);
+        const done = gs.open ? seq.length : (gs.done || []).length;
+        if (lit >= 0) {
+          const [b, who] = seq[lit];
+          const { x: u, y: v } = mine[b];
+          const g = x.createLinearGradient(0, v - 110, 0, v);
+          g.addColorStop(0, 'rgba(255,240,160,0)');
+          g.addColorStop(1, 'rgba(255,240,160,.8)');
+          x.fillStyle = g;
+          x.fillRect(u - 24, v - 110, 48, 108);
+          dot(u, v - 74, 25, INK);
+          dot(u, v - 74, 22, '#fff6ea');
+          x.save();
+          x.translate(u, v - 72);
+          x.scale(0.72, 0.72);
+          animal({ x: 0, y: 0, vx: 0, vy: 0, g: true, f: 0 }, A[sk[who] % A.length], {});
+          x.restore();
+        }
+        const cx = gt.x + gt.w / 2;
+        const top = gt.y - 34;
+        seq.forEach((_, j) => {
+          const u = cx + (j - (seq.length - 1) / 2) * 17;
+          dot(u, top, 7.5, INK);
+          dot(u, top, 5, j < done ? '#3ddc63' : '#fff6ea');
+        });
+      }
+
+      // Aquí el equipo se suelta de la cuerda, y aquí se vuelve a atar
+      function looseSign(u, v) {
+        rr(u - 3, v - 46, 6, 46, 2);
+        x.fillStyle = '#8a5526';
+        x.fill();
+        x.strokeStyle = INK;
+        x.lineWidth = 2.5;
+        x.stroke();
+        dot(u, v - 60, 19, INK);
+        dot(u, v - 60, 16.5, '#ff7a3d');
+        powerIcon('sin', u, v - 60);
       }
 
       function portal(u, v, c, count) {
@@ -5056,8 +6127,7 @@
 
       // Lo que los persigue: ola, lava, nieve... siempre con cara de pocos amigos
       function chaser(c, idx) {
-        const body = ['#8a5a34', '#c0507a', '#2f7be0', '#ff5a2a', '#e6f4ff', '#3b1a78', '#6b4a2a', '#2a2350'][idx];
-        const crest = ['#a87446', '#ff8fb1', '#dff2ff', '#ffc83d', '#ffffff', '#a64dff', '#8a6a44', '#6a5bd0'][idx];
+        const [body, crest] = MONSTER[idx];
         const front = y => c - 16 + Math.sin(y * 0.045 + T * 0.13) * 9;
         x.beginPath();
         x.moveTo(c - 900, -700);
@@ -5091,6 +6161,44 @@
         x.fill();
       }
 
+      const MONSTER = [['#8a5a34', '#a87446'], ['#c0507a', '#ff8fb1'], ['#2f7be0', '#dff2ff'], ['#ff5a2a', '#ffc83d'], ['#e6f4ff', '#ffffff'], ['#3b1a78', '#a64dff'], ['#6b4a2a', '#8a6a44'], ['#2a2350', '#6a5bd0']];
+      // El mismo bicho en los mapas verticales: sube desde abajo o baja desde arriba
+      function flood(c, dir, idx) {
+        const [body, crest] = MONSTER[idx];
+        const front = u => c + Math.sin(u * 0.045 + T * 0.13) * 8;
+        x.beginPath();
+        x.moveTo(-440, c + dir * 900);
+        for (let u = -440; u <= 1200; u += 14) x.lineTo(u, front(u));
+        x.lineTo(1200, c + dir * 900);
+        x.closePath();
+        x.fillStyle = body;
+        x.fill();
+        x.strokeStyle = INK;
+        x.lineWidth = 4;
+        x.stroke();
+        for (let j = 0; j < 16; j++) {
+          const u = 20 + mod(j * 53 + T * 0.8, 740);
+          dot(u, front(u) + dir * 14, 10 + hash(j) * 8, crest);
+        }
+        const ex = 380 + Math.sin(T * 0.012) * 130;
+        const ey = c + dir * 62;
+        for (const d of [-24, 24]) {
+          ovalFill('#ffffff', [ex + d, ey, 17, 19]);
+          dot(ex + d, ey - dir * 6, 8, INK);
+        }
+        x.strokeStyle = INK;
+        x.lineWidth = 6;
+        x.lineCap = 'round';
+        x.beginPath();
+        x.moveTo(ex - 46, ey - 30); x.lineTo(ex - 12, ey - 18);
+        x.moveTo(ex + 46, ey - 30); x.lineTo(ex + 12, ey - 18);
+        x.stroke();
+        x.beginPath();
+        x.ellipse(ex, ey + 44, 34, 13 + Math.sin(T * 0.2) * 6, 0, 0, TAU);
+        x.fillStyle = INK;
+        x.fill();
+      }
+
       function balloon([u, v], j) {
         const c = ['#ff4757', '#ffc83d', '#38bdf8', '#3ddc63', '#ff8fc7'][mod(Math.round(u / 95) + j, 5)];
         const y = v + 24 + (CALM ? 0 : Math.sin(T * 0.05 + u) * 2);
@@ -5111,9 +6219,9 @@
       }
 
       function gadgetsBehind(L, seen) {
-        for (const q of L.fans) if (seen(q[0], q[2], q[1], 300)) fan(L, q);
+        for (const q of L.fans) if (seen(q[0], q[2], q[1], 340)) fan(L, q);
         for (const q of L.lights) if (seen(q[0] - 30, 60, q[1] + 60, 260)) trafficLight(q);
-        L.lifts.forEach((q, i) => { if (seen(q[0], 0, q[2], 320)) lift(q, liftState[i] || 0); });
+        L.lifts.forEach((q, i) => { if (seen(q[0], q[1] - Math.max(0, q[3]) - 60, q[2], Math.abs(q[3]) + 120)) lift(q, liftState[i] || 0, L.calls.some(c => c.lift === i)); });
         for (const [a, y, b] of L.portals) {
           const on = race ? 0 : p.filter(q => Math.abs(q.x - a) < 34 + p.length * 6).length;
           if (seen(a - 40, y - 100, 80, 110)) portal(a, y, '#a64dff', on && on < p.length ? `${on}/${p.length} 🐾` : '');
@@ -5121,32 +6229,39 @@
         }
         L.bounces.forEach((q, j) => { if (seen(q[0] - 30, q[1], 60, 90)) balloon(q, j); });
         // Las plataformas fantasma se ven aunque no estén
-        x.setLineDash([7, 7]);
-        x.lineWidth = 2.5;
+        for (const idx in L.live) {
+          const [u, v, w] = L.l[idx];
+          if (shown(L, idx) || !seen(u, v, w, 22)) continue;
+          rr(u, v, w, 22, 7);
+          x.fillStyle = 'rgba(255,255,255,.22)';
+          x.fill();
+        }
         for (const idx in L.blink) {
           const [u, v, w] = L.l[idx];
           if (shown(L, idx) || !seen(u, v, w, 22)) continue;
-          x.strokeStyle = 'rgba(255,255,255,.85)';
           rr(u, v, w, 22, 7);
+          x.fillStyle = 'rgba(255,255,255,.22)';
+          x.fill();
+          x.strokeStyle = 'rgba(255,255,255,.55)';
+          x.lineWidth = 2;
           x.stroke();
         }
-        x.setLineDash([]);
       }
 
       function gadgetsFront(L, seen, idx) {
         for (const [u, w, d] of L.belts) if (seen(u, FLOOR - 10, w, 20)) strip(u, FLOOR - 5, w, '#45527a', d, 1.4, '#ffffff');
         for (const [u, w, v = FLOOR] of L.pads) if (seen(u, v - 10, w, 20)) strip(u, v - 5, w, '#ff7a3d', 1, 3.2, '#fff04d');
-        for (const c of crates) if (seen(c.x - 22, c.y - 22, 44, 44)) crate(c);
+        crates.forEach((c, i) => { if (seen(c.x - 40, c.y - 40, 80, 80)) crate(c, i); });
         for (const q of L.drops) if (seen(q[0] - 30, 30, 60, 290)) falling(q, idx);
-        for (const q of L.beams) if (seen(q[0] - 20, 30, 40, 290)) beam(q);
+        for (const q of L.beams) if (seen(q[0] - 20, q[4] || 30, 40, q[4] === undefined ? 290 : q[5] - q[4])) beam(q);
         L.stars.forEach((q, j) => { if (!got[j] && seen(q[0] - 30, q[1] - 30, 60, 60)) prize(q); });
         // Lo que falta por recoger, encima de la puerta
         L.gates.forEach((gt, i) => {
-          if (gt.mode !== 'stars' || !seen(gt.x - 60, 60, 140, 60)) return;
+          if (gt.mode !== 'stars' || !seen(gt.x - 60, gt.y - 60, 140 + gt.w, 60)) return;
           const mine = L.stars.map((q, j) => [q, j]).filter(([q]) => q[2] === i);
           mine.forEach(([q, j], k) => {
-            const u = gt.x + 11 + (k - (mine.length - 1) / 2) * 26;
-            const c = got[j] ? '#ffd23f' : 'rgba(255,255,255,.45)';
+            const u = gt.x + gt.w / 2 + (k - (mine.length - 1) / 2) * 26;
+            const c = got[j] ? '#ffd23f' : '#e8ecf7';
             if (q[3]) keyShape(u - 2, gt.y - 34, 0.8, c);
             else starShape(u, gt.y - 32, 11, c);
           });
@@ -5189,11 +6304,13 @@
       let fx = [];
       let bits = [];
       let shake = 0;
+      let tilt = []; // inclinación con la que se dibuja cada balancín
       let introT = 0;
       let fxLv = -1;
       let fxFail = 0;
       let fxGone = {};
       let fxGot = [];
+      let fxChase = [];
 
       function burst(cx, cy, count, colors, speed) {
         if (bits.length > 160) return;
@@ -5204,11 +6321,305 @@
         }
       }
 
+      // ---- SONIDO ----
+      // Todo se genera aquí mismo con el navegador: no hay archivos que descargar
+      let audio = null;
+      let master = null;
+      let hiss = null;
+      let muted = false;
+      let ear = null;       // cómo estaba todo la última vez que se escuchó
+      const lastPlayed = {};
+      try { muted = localStorage.getItem('todos-mudo') === '1'; } catch (err) { /* navegación privada */ }
+
+      function setUpAudio(ctx) {
+        audio = ctx;
+        master = ctx.createGain();
+        master.gain.value = 0.9;
+        const limiter = ctx.createDynamicsCompressor();
+        limiter.threshold.value = -8;
+        limiter.knee.value = 4;
+        master.connect(limiter);
+        limiter.connect(ctx.destination);
+        hiss = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+        const d = hiss.getChannelData(0);
+        for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      }
+
+      // El navegador solo deja sonar después del primer toque o tecla
+      function wakeAudio() {
+        const Kind = window.AudioContext || window.webkitAudioContext;
+        if (muted || !Kind) return;
+        try {
+          if (!audio) setUpAudio(new Kind());
+          if (audio.state !== 'running') audio.resume().catch(() => {});
+        } catch (err) { /* sin sonido, pero se juega igual */ }
+      }
+
+      function shape(node, len, vol, at) {
+        const t0 = audio.currentTime + at;
+        const g = audio.createGain();
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(vol, t0 + Math.min(0.008, len / 4));
+        g.gain.exponentialRampToValueAtTime(vol * 0.06, t0 + len);
+        g.gain.linearRampToValueAtTime(0, t0 + len + 0.02);
+        node.connect(g);
+        g.connect(master);
+        return t0;
+      }
+      // Una nota que se desliza de una altura a otra
+      function tone(from, to, len, vol, at = 0, kind = 'triangle') {
+        const osc = audio.createOscillator();
+        const t0 = shape(osc, len, vol, at);
+        osc.type = kind;
+        osc.frequency.setValueAtTime(from, t0);
+        osc.frequency.exponentialRampToValueAtTime(to, t0 + len);
+        osc.start(t0);
+        osc.stop(t0 + len + 0.03);
+      }
+      // Un soplido, un golpe o un crujido, según el filtro
+      function puff(from, to, len, vol, at = 0, kind = 'lowpass') {
+        const src = audio.createBufferSource();
+        const filter = audio.createBiquadFilter();
+        src.buffer = hiss;
+        src.connect(filter);
+        const t0 = shape(filter, len, vol, at);
+        filter.type = kind;
+        filter.frequency.setValueAtTime(from, t0);
+        filter.frequency.exponentialRampToValueAtTime(to, t0 + len);
+        src.start(t0, Math.random() * 0.4);
+        src.stop(t0 + len + 0.03);
+      }
+      const tune = (notes, step, len, vol, kind) => notes.forEach((f, i) => f && tone(f, f, len, vol, i * step, kind));
+
+      const SOUNDS = {
+        clic: v => tone(620, 480, 0.06, 0.12 * v),
+        chat: v => tune([880, 1175], 0.07, 0.12, 0.12 * v, 'sine'),
+        salto: (v, q) => tone(300 * q, 620 * q, 0.14, 0.17 * v),
+        doble: v => { tone(380, 980, 0.2, 0.2 * v); tone(570, 1470, 0.2, 0.08 * v, 0.03); },
+        cae: v => { puff(500, 110, 0.12, 0.6 * v); tone(140, 60, 0.1, 0.3 * v, 0, 'sine'); },
+        trepa: v => puff(900, 600, 0.06, 0.35 * v, 0, 'bandpass'),
+        come: v => { puff(1500, 700, 0.06, 0.4 * v, 0, 'bandpass'); puff(1300, 600, 0.07, 0.4 * v, 0.1, 'bandpass'); tone(420, 640, 0.09, 0.12 * v, 0.19, 'sine'); },
+        resorte: v => { tone(170, 760, 0.24, 0.26 * v, 0, 'sine'); tone(340, 1100, 0.2, 0.1 * v, 0.04); },
+        globo: v => { tone(300, 820, 0.13, 0.24 * v, 0, 'sine'); tone(820, 520, 0.1, 0.1 * v, 0.12, 'sine'); },
+        boton: v => { tone(230, 170, 0.06, 0.24 * v, 0, 'square'); tone(660, 660, 0.09, 0.14 * v, 0.06); },
+        suelta: v => tone(300, 200, 0.07, 0.12 * v, 0, 'square'),
+        abre: v => { puff(260, 900, 0.36, 0.22 * v, 0, 'bandpass'); tune([523, 659, 784], 0.09, 0.2, 0.14 * v); },
+        cierra: v => { puff(300, 70, 0.2, 0.6 * v); tone(110, 48, 0.2, 0.34 * v, 0, 'sine'); },
+        estrella: v => tune([988, 1319], 0.08, 0.26, 0.17 * v),
+        llave: v => tune([784, 988, 1319, 1568], 0.07, 0.24, 0.15 * v),
+        poder: v => tune([523, 659, 784, 1047, 1319], 0.06, 0.2, 0.16 * v),
+        malo: v => tune([440, 370, 311, 233], 0.1, 0.2, 0.16 * v, 'sawtooth'),
+        mal: v => tune([240, 180], 0.14, 0.2, 0.18 * v, 'square'),
+        pierde: v => { tone(520, 110, 0.55, 0.24 * v); puff(700, 120, 0.3, 0.3 * v); },
+        vuelve: v => tune([392, 523, 659], 0.07, 0.16, 0.13 * v, 'sine'),
+        fin: v => tune([392, 370, 349, 262], 0.2, 0.36, 0.2 * v),
+        nivel: v => tune([523, 659, 784, 1047, 784, 1047], 0.1, 0.24, 0.18 * v),
+        gana: v => { tune([523, 523, 523, 698, 880, 784, 1047], 0.13, 0.32, 0.18 * v); tune([262, 0, 0, 349, 0, 392, 523], 0.13, 0.4, 0.14 * v, 'sine'); },
+        llega: v => tune([784, 1047], 0.07, 0.18, 0.13 * v, 'sine'),
+        portal: v => { tone(240, 1500, 0.4, 0.16 * v, 0, 'sine'); tone(360, 2200, 0.4, 0.08 * v, 0.05, 'sine'); },
+        sube: v => tone(150, 160, 0.13, 0.13 * v),
+        arrastra: v => puff(420, 260, 0.15, 0.55 * v, 0, 'bandpass'),
+        cajon: v => { puff(500, 70, 0.26, 0.6 * v); tone(150, 55, 0.24, 0.3 * v, 0, 'sine'); },
+        cruje: v => { puff(2200, 1200, 0.05, 0.3 * v, 0, 'bandpass'); puff(1800, 900, 0.06, 0.3 * v, 0.09, 'bandpass'); },
+        rompe: v => { puff(1200, 150, 0.32, 0.5 * v); puff(2400, 500, 0.14, 0.24 * v, 0.03, 'bandpass'); },
+        trampa: v => { tone(300, 90, 0.2, 0.2 * v, 0, 'square'); puff(800, 120, 0.24, 0.45 * v); },
+        ambar: v => tone(700, 700, 0.1, 0.17 * v, 0, 'square'),
+        rojo: v => { tone(392, 392, 0.16, 0.16 * v, 0, 'square'); tone(392, 392, 0.16, 0.16 * v, 0.2, 'square'); },
+        verde: v => tune([659, 988], 0.09, 0.15, 0.15 * v),
+        laser: v => { tone(1500, 190, 0.22, 0.09 * v, 0, 'sawtooth'); puff(3200, 900, 0.18, 0.12 * v, 0, 'bandpass'); },
+        gota: v => { puff(900, 160, 0.13, 0.4 * v); tone(420, 150, 0.1, 0.12 * v, 0, 'sine'); },
+        alarma: v => tune([330, 440, 330, 440], 0.14, 0.15, 0.15 * v, 'sawtooth'),
+        ruge: v => { puff(150, 60, 0.3, 0.9 * v); tone(72, 44, 0.28, 0.4 * v); },
+        cuenta: v => tone(523, 523, 0.18, 0.22 * v),
+        ya: v => { tone(1047, 1047, 0.42, 0.22 * v); tone(1319, 1319, 0.42, 0.12 * v); },
+        caja: v => tune([659, 880, 1175], 0.06, 0.12, 0.15 * v),
+        turbo: v => { puff(400, 3200, 0.4, 0.3 * v, 0, 'bandpass'); tone(160, 520, 0.35, 0.14 * v, 0, 'sawtooth'); },
+        escudo: v => { tone(440, 880, 0.3, 0.13 * v, 0, 'sine'); tone(660, 1320, 0.3, 0.1 * v, 0.05, 'sine'); },
+        resbala: v => tone(1300, 260, 0.45, 0.17 * v, 0, 'sine'),
+        rayo: v => { puff(4000, 200, 0.45, 0.45 * v); tone(900, 70, 0.35, 0.16 * v, 0, 'sawtooth'); },
+        nota: (v, q) => tone(q, q, 0.34, 0.2 * v, 0, 'sine'),
+        catapulta: v => { tone(140, 900, 0.32, 0.26 * v, 0, 'sine'); puff(300, 1800, 0.28, 0.3 * v, 0, 'bandpass'); },
+        corta: v => { puff(3600, 1800, 0.05, 0.4 * v, 0, 'bandpass'); puff(3000, 1500, 0.06, 0.4 * v, 0.08, 'bandpass'); },
+        ata: v => tune([440, 587], 0.07, 0.12, 0.14 * v),
+        derrumbe: v => { puff(400, 60, 0.7, 0.9 * v); tone(90, 36, 0.6, 0.36 * v, 0, 'sine'); },
+        gancho: v => { tone(200, 700, 0.12, 0.17 * v, 0, 'sawtooth'); tone(700, 240, 0.18, 0.12 * v, 0.12); }
+      };
+
+      // `gap`: milisegundos sin repetir el mismo sonido, para que nada retumbe
+      function play(name, vol = 1, gap = 90, extra = 1) {
+        if (!audio || muted || vol < 0.05 || audio.state !== 'running') return;
+        const now = performance.now();
+        if (now - (lastPlayed[name] || -1e9) < gap) return;
+        lastPlayed[name] = now;
+        SOUNDS[name](vol, extra);
+      }
+
+      function setMuted(v) {
+        muted = v;
+        try { localStorage.setItem('todos-mudo', v ? '1' : '0'); } catch (err) { /* navegación privada */ }
+        for (const b of document.querySelectorAll('.mute-btn')) {
+          b.textContent = v ? '🔇' : '🔊';
+          b.title = v ? 'Activar el sonido' : 'Quitar el sonido';
+          b.setAttribute('aria-label', b.title);
+        }
+        if (v) return;
+        wakeAudio();
+        play('clic');
+      }
+      for (const b of document.querySelectorAll('.mute-btn')) b.onclick = () => { setMuted(!muted); b.blur(); };
+      if (muted) setMuted(true);
+      for (const ev of ['pointerdown', 'pointerup', 'touchend', 'keydown']) addEventListener(ev, wakeAudio, true);
+      document.addEventListener('click', e => {
+        const b = e.target.closest && e.target.closest('button');
+        if (b && !b.closest('#t') && !b.classList.contains('mute-btn')) play('clic');
+      });
+
+      // Compara cómo está todo con el paso anterior y hace sonar lo que cambió.
+      // Así suena igual para el host, los invitados y quien juega en un solo aparato.
+      const lightPhase = q => (lightT(q) < LIGHT[1] ? 0 : lightT(q) < LIGHT[2] ? 1 : 2);
+      function listen() {
+        const L = LEVELS[lv];
+        const near = (u, y) => { // lo que está fuera de la pantalla no se oye
+          const d = Math.max(Math.abs(u - camX - VIEW_W / 2) / (VIEW_W / 2), L.tall && y !== undefined ? Math.abs(y - camY - VIEW_H / 2) / (VIEW_H / 2) : 0);
+          return d > 1.15 ? 0 : d > 0.85 ? 0.5 : 1;
+        };
+        const flat = !!L.flat;
+        const now = {
+          key: map * 100 + lv,
+          race,
+          p: p.map(a => ({ x: a.x, vy: a.vy, g: a.g, f: a.f, combo: a.combo, jump: a.jump, slow: a.slow, done: a.done, inv: a.inv || 0, item: a.item, turbo: a.turbo || 0, shield: a.shield || 0, slip: a.slip || 0, pulled: a.pulled || 0 })),
+          gates: gateState.map(q => q.openAmt),
+          btn: btnState.map(q => q > 0.4),
+          got: got.slice(),
+          lift: liftState.slice(),
+          crates: crates.map(c => [c.x, c.s, c.vy]),
+          flips: flipState.slice(),
+          calls: flat ? L.calls.map(pressed) : [],
+          memo: flat ? L.gates.map((gt, i) => (gt.mode === 'memo' && gateState[i] ? [memoLit(gt, gateState[i]), (gateState[i].done || []).length] : null)) : [],
+          time: flat ? L.gates.map((gt, i) => (gateState[i] && ['timer', 'tower'].includes(gt.mode) && !(gt.mode === 'tower' && gateState[i].open) ? gateState[i].t || 0 : 0)) : [],
+          flood: floodState.map((c, i) => c !== null && c !== L.floods[i].to),
+          cut: !race && pot.sin <= 0 && cut(),
+          traps: flat ? L.traps.map((_, i) => !!trapState[i] && trapState[i].t <= 0) : [],
+          crumble: Object.fromEntries(Object.entries(crumbleState).map(([i, q]) => [i, q.phase])),
+          lights: flat ? L.lights.map(lightPhase) : [],
+          beams: flat ? L.beams.map(q => beamT(q) < q[2]) : [],
+          drops: flat ? L.drops.map(q => dropY(q) === null) : [],
+          chase: chaseState.map(c => c > 0),
+          fail: fail > 0,
+          won,
+          gameOver,
+          count: Math.ceil(count / 60),
+          close: Math.ceil(closeT / 60),
+          order: order.length,
+          pot: pot.sin > 0 || pot.largo > 0 ? pot.sin + pot.largo : 0,
+          lives,
+          note: note[0]
+        };
+        const was = ear;
+        ear = now;
+        if (!was || was.race !== race || was.key !== now.key || was.p.length !== now.p.length) {
+          if (was && !race && !was.race && was.key === now.key - 1 && was.p.some(a => a.done)) play('nivel');
+          return;
+        }
+        if (now.won && !was.won) play('gana', 1, 3000);
+        else if (now.gameOver && !was.gameOver) play('fin', 1, 3000);
+        if (now.fail && !was.fail) play('pierde');
+        if (!now.fail && was.fail && !gameOver) play('vuelve');
+        if (race) {
+          if (now.count !== was.count) play(now.count ? 'cuenta' : 'ya');
+          if (now.close !== was.close && now.close > 0 && now.close < 6 && !won) play('cuenta', 0.6);
+          if (now.order > was.order && !won) play('llega');
+        }
+        if (now.fail || won || gameOver) return;
+
+        p.forEach((a, i) => {
+          const q = was.p[i];
+          const mine = !netMode || i === mySlotIndex;
+          const v = near(a.x) * (mine ? 1 : 0.55);
+          const own = netMode && mine ? 1 : v; // lo que le pasa a uno se oye siempre
+          if (!a.g && a.vy < -4 && (q.g || q.vy > 0)) {
+            if (flat && L.springs.some(u => Math.abs(a.x - u) < 32)) play('resorte', v);
+            else if (flat && !q.g && L.bounces.some(([u]) => Math.abs(a.x - u) < 40)) play('globo', v);
+            else if (q.g) play('salto', v, 60, 1 + (i % 4) * 0.12);
+          }
+          if (a.combo > q.combo) play('doble', v, 200);
+          if (a.g && !q.g && q.vy > 5) play('cae', v * Math.min(1, q.vy / 13));
+          if (flat && !a.g && T % 11 === 0 && a.vy < -3 && a.vy > -4 && L.vines.some(([u]) => Math.abs(a.x - u) < 17)) play('trepa', v);
+          if (a.f > q.f) play('come', own);
+          if (a.done && !q.done && !race) play('llega', v);
+          if (flat && L.portals.some(z => Math.abs(q.x - z[0]) < 110 && Math.abs(a.x - z[2]) < 110)) play('portal', 1, 600);
+          if (race) {
+            if (a.item && !q.item) play('caja', own);
+            if ((a.turbo || 0) > q.turbo + 5) play('turbo', own, 300);
+            if ((a.shield || 0) > q.shield + 5) play('escudo', own);
+            if ((a.slip || 0) > q.slip + 5) play('resbala', own);
+            if (a.slow > q.slow + 5) play('rayo', own, 500);
+            if ((a.pulled || 0) > q.pulled + 5) play('gancho', own);
+            if ((a.inv || 0) > q.inv + 5) play('pierde', own * 0.7);
+          }
+        });
+        if (!race) {
+          const slowed = p.some((a, i) => a.slow > was.p[i].slow + 5);
+          if (slowed) play('malo');
+          else if (now.pot > was.pot + 5 || lives > was.lives || p.some((a, i) => a.jump > was.p[i].jump + 5)) play('poder', 1, 400);
+          if (now.note !== was.note && /^(Ups|¡Alguien)/.test(now.note)) play('mal', 1, 500);
+        }
+        if (!flat) return;
+        L.gates.forEach((gt, i) => {
+          if (now.gates[i] > 12 && was.gates[i] <= 12) play('abre', near(gt.x, gt.y), 400);
+          if (['hold', 'timer'].includes(gt.mode) && now.gates[i] <= 0 && was.gates[i] > 0) play('cierra', near(gt.x, gt.y));
+          if (now.time[i] > 0 && gt.mode === 'timer' && now.time[i] < was.time[i] && now.time[i] % (now.time[i] < 90 ? 15 : 30) === 0) play('cuenta', 0.4, 60);
+          if (gt.mode === 'tower' && now.time[i] > was.time[i] && now.time[i] % 14 === 0) play('nota', 0.8 * near(gt.sx, gt.sy), 60, 440 + now.time[i] * 5);
+          if (gt.mode === 'memo' && now.memo[i] && was.memo[i]) {
+            const seq = memoSeq(gt);
+            const v = near(gt.lie ? L.worldW / 2 : gt.x - 170, gt.y + 100);
+            const note = j => [523, 659, 784, 1047][seq[j][0]];
+            if (now.memo[i][0] >= 0 && now.memo[i][0] !== was.memo[i][0]) play('nota', v, 60, note(now.memo[i][0]));
+            if (now.memo[i][1] > was.memo[i][1]) play('nota', 1, 30, note(now.memo[i][1] - 1));
+          }
+        });
+        L.calls.forEach((q, i) => { if (now.calls[i] !== was.calls[i]) play(now.calls[i] ? 'boton' : 'suelta', near(q.x, q.y)); });
+        L.flips.forEach((q, i) => {
+          if (now.flips[i] !== was.flips[i]) play(p.some(a => a.vy < -8 && Math.abs(a.x - q[0]) < 110) ? 'catapulta' : 'boton', near(q[0], q[1]));
+        });
+        if (now.cut !== was.cut) play(now.cut ? 'corta' : 'ata', 1, 300);
+        L.floods.forEach((q, i) => {
+          if (!now.flood[i]) return;
+          if (!was.flood[i]) play('alarma', 1, 1000);
+          else if (T % 26 === 0) play('ruge', 0.7);
+        });
+        L.buttons.forEach((bt, i) => {
+          if (now.btn[i] !== was.btn[i]) play(now.btn[i] ? 'boton' : 'suelta', near(bt.x, bt.y));
+        });
+        L.stars.forEach((q, i) => { if (now.got[i] && !was.got[i]) play(q[3] ? 'llave' : 'estrella', 1, 60); });
+        L.lifts.forEach((q, i) => { if (Math.abs(now.lift[i] - was.lift[i]) > 0.5 && T % 9 === 0) play('sube', near(q[0], q[1])); });
+        now.crates.forEach(([u, set], i) => {
+          const v = near(u, crates[i].y);
+          if ((set && !was.crates[i][1]) || (was.crates[i][2] > 3 && !crates[i].vy)) play('cajon', v);
+          else if (Math.abs(u - was.crates[i][0]) > 0.4) play('arrastra', v, 150);
+        });
+        L.traps.forEach((q, i) => { if (now.traps[i] && !was.traps[i]) play('trampa', near(q[0])); });
+        for (const i of Object.keys(now.crumble)) {
+          if (now.crumble[i] !== was.crumble[i] && L.l[i]) play(now.crumble[i] === 'gone' ? 'rompe' : 'cruje', near(L.l[i][0], L.l[i][1]));
+        }
+        L.lights.forEach((q, i) => { if (now.lights[i] !== was.lights[i]) play(['verde', 'ambar', 'rojo'][now.lights[i]], near(q[0] + q[1] / 2)); });
+        L.beams.forEach((q, i) => { if (now.beams[i] && !was.beams[i]) play('laser', near(q[0], q[4])); });
+        L.drops.forEach((q, i) => { if (now.drops[i] && !was.drops[i]) play('gota', near(q[0])); });
+        L.chases.forEach((q, i) => {
+          if (was.chase[i] && chaseState[i] === -1) play('derrumbe');
+          if (!now.chase[i]) return;
+          if (!was.chase[i]) play('alarma', 1, 1000);
+          else if (T % 24 === 0) play('ruge', Math.max(0.35, near(chaseState[i])));
+        });
+      }
+
       function updateFx() {
         if (map * 100 + lv !== fxLv) {
           fxLv = map * 100 + lv;
           fxGone = {};
           fxGot = [];
+          fxChase = [];
+          tilt = [];
           introT = 200;
           fx = [];
           bits = [];
@@ -5238,6 +6649,14 @@
           s.combo = a.combo;
           s.blink = (s.blink + 1) % 230;
         });
+        chaseState.forEach((c, i) => {
+          const q = LEVELS[lv].chases[i];
+          if (c === -1 && fxChase[i] > 0 && q) {
+            shake = CALM ? 0 : 22;
+            for (let j = 0; j < 40; j++) bits.push({ x: q[1] + Math.random() * 60 - 80, y: 20 + Math.random() * 270, vx: Math.random() * 4 - 1, vy: Math.random() * -4, r: 7 + Math.random() * 11, c: MONSTER[art()][j % 3 ? 0 : 1], life: 70 });
+          }
+          fxChase[i] = c;
+        });
         got.forEach((v, j) => {
           const q = v && !fxGot[j] && LEVELS[lv].stars && LEVELS[lv].stars[j];
           if (q) burst(q[0], q[1], 14, ['#ffd23f', '#ffffff', '#ff8fc7'], 3);
@@ -5261,6 +6680,7 @@
         if (won && !CALM && bits.length < 120 && Math.random() < 0.6) {
           bits.push({ x: camX + Math.random() * VIEW_W, y: camY - 10, vx: Math.random() - 0.5, vy: 1.5, r: 4, c: ['#ff4757', '#ffc83d', '#3ddc63', '#38bdf8', '#c9a7ff'][Math.random() * 5 | 0], life: 260, float: true });
         }
+        listen();
         bits = bits.filter(b => {
           b.x += b.vx;
           b.y += b.vy;
@@ -5301,7 +6721,7 @@
           const text = (a.done ? '✓ ' : '') + name + (a.f ? (full ? ' · ANCLA' : ` · +${a.f} kg`) : '');
           const w = x.measureText(text).width + fs;
           const h = fs * 1.45;
-          let top = a.y - (A[sk[i] % A.length][3] === 'cuerno' || A[sk[i] % A.length][3] === 'larga' ? 56 : 44) - h;
+          let top = a.y - (A[sk[i] % A.length][3] === 'larga' ? 56 : 44) - h;
           // Con alguien encima, el nombre va a los pies para no taparle la cara
           if (p.some(q => q.on === i && T - q.onT < 3)) top = a.y + 22;
           // Si tapa a otra etiqueta, sube una fila
@@ -5366,7 +6786,7 @@
         x.fill();
         x.fillStyle = INK;
         x.fillRect(x1 + 1, y0 + 6, 2.5, 21);
-        p.map((a, i) => [Math.max(0, Math.min(1, a.x / L.goalX)), A[sk[i] % A.length][1]])
+        p.map((a, i) => [Math.max(0, Math.min(1, L.tall ? (a.y + 17 - L.spawn[1]) / (L.goalY - L.spawn[1]) : a.x / L.goalX)), A[sk[i] % A.length][1]])
           .sort((u, v) => u[0] - v[0])
           .forEach(([q, c]) => {
             dot(x0 + (x1 - x0) * q, y0 + 17, 7.5, INK);
@@ -5374,7 +6794,7 @@
           });
 
         if (netMode && !isHost && hostConn) {
-          bigText(`v6 · ${fastOpen(hostConn) ? 'Conexión directa' : hostConn.relay ? 'Servidor de reserva (lento)' : 'Conexión básica'} · ${Math.round(ping)} ms`, VIEW_W / 2, VIEW_H - 12, 13);
+          bigText(`v7 · ${fastOpen(hostConn) ? 'Conexión directa' : hostConn.relay ? 'Servidor de reserva (lento)' : 'Conexión básica'} · ${Math.round(ping)} ms`, VIEW_W / 2, VIEW_H - 12, 13);
         }
 
         // Poderes activos y lo que les queda
@@ -5453,17 +6873,28 @@
             x.globalAlpha = 1;
             if (L.crumble.includes(idx)) cracks(u + dx, v, w, 22, phase === 'shake' ? 14 : 28);
           }
-          L.gates.forEach((gt, i) => { if (seen(gt.x - 10, -100, 50, 420)) gate(gt, gateState[i] ? gateState[i].openAmt : 0); });
+          L.gates.forEach((gt, i) => {
+            if (gt.lie) { if (seen(gt.x - 20, gt.y - 20, gt.w + 40, 60)) hatch(gt, i); } else if (seen(gt.x - 20, -100, 60, 420)) gate(gt, gateState[i] ? gateState[i].openAmt : 0);
+          });
+          L.flips.forEach((q, i) => {
+            tilt[i] = (tilt[i] || 0) + ((flipState[i] || 1) - (tilt[i] || 0)) * 0.4;
+            if (seen(q[0] - 90, q[1] - 60, 180, 70)) flipBoard(q, tilt[i]);
+          });
+          for (const q of L.calls) if (seen(q.x - 40, q.y - 40, 80, 50)) button(q, pressed(q) ? 1 : 0);
+          for (const [u, , w, , at, y] of L.loose) {
+            if (L.tall) looseSign(at, y);
+            else for (const q of at ? [at] : [u, u + w]) if (seen(q - 30, 200, 60, 110)) looseSign(q, FLOOR);
+          }
           L.buttons.forEach((bt, i) => { if (seen(bt.x - 60, bt.y - 50, 120, 60)) button(bt, btnState[i] || 0, L.gates[bt.gateIdx].mode); });
-          for (const [u, top] of LEVELS[lv].vines || []) {
+          for (const [u, top, low = FLOOR] of LEVELS[lv].vines || []) {
             x.strokeStyle = '#1f7a3a';
             x.lineWidth = 6;
             x.beginPath();
             x.moveTo(u, top);
-            x.lineTo(u, FLOOR);
+            x.lineTo(u, low);
             x.stroke();
             x.lineWidth = 4;
-            for (let y = top + 14; y < FLOOR; y += 26) {
+            for (let y = top + 14; y < low; y += 26) {
               x.beginPath();
               x.moveTo(u - 10, y);
               x.lineTo(u + 10, y);
@@ -5471,22 +6902,37 @@
             }
           }
           for (const u of LEVELS[lv].springs || []) {
-            x.fillStyle = '#e8344e';
-            x.fillRect(u - 20, FLOOR - 9, 40, 6);
-            x.fillStyle = '#1c2541';
-            x.fillRect(u - 13, FLOOR - 3, 26, 3);
+            // Se aplasta un momento cuando alguien sale disparado
+            const low = p.some(a => Math.abs(a.x - u) < 24 && a.vy < -11 && a.y > FLOOR - 70) ? 8 : 17;
+            x.lineJoin = x.lineCap = 'round';
+            for (const [w, col] of [[7, INK], [3, '#dfe6f5']]) {
+              x.strokeStyle = col;
+              x.lineWidth = w;
+              x.beginPath();
+              x.moveTo(u - 9, FLOOR - 4);
+              for (let j = 1; j < 4; j++) x.lineTo(u + (j % 2 ? 9 : -9), FLOOR - 4 - (low - 4) * j / 3);
+              x.stroke();
+            }
+            x.lineWidth = 2.5;
+            x.strokeStyle = INK;
+            rr(u - 21, FLOOR - low - 6, 42, 8, 4);
+            x.fillStyle = '#ff4766';
+            x.fill();
+            x.stroke();
+            rr(u - 15, FLOOR - 4, 30, 5, 2);
+            x.fillStyle = '#39456b';
+            x.fill();
+            x.stroke();
           }
           gadgetsFront(L, seen, art());
           if (race) drawRace();
           L.gates.forEach((gt, i) => {
             const mine = L.buttons.filter(bt => bt.gateIdx === i);
-            if (gt.mode === 'suma') {
-              const need = 1 + gt.seed % p.length;
-              bigText(`🐾 = ${need + 6} − 6`, mine[0].x, 180, 20, '#ffc83d');
-            } else if (gt.mode === 'orden') {
-              bigText('Menor → mayor, por turnos', mine[1].x, 170, 15, '#ffc83d');
-              mine.forEach((bt, j) => bigText(gt.cuentas[j][0], bt.x, FLOOR - 32, 16));
-            }
+            const gs = gateState[i];
+            if (!gs || !(gt.lie ? seen(gt.x - 700, gt.y - 200, 1400, 520) : seen(gt.x - 400, 0, 500, 300))) return;
+            if (gt.mode === 'memo') memo(gt, gs, mine);
+            else if (gt.mode === 'tower') sensor(gt, gs);
+            else if (gt.mode === 'all') plate(gt, gs.open);
           });
         }
 
@@ -5499,6 +6945,7 @@
         x.stroke();
 
         chaseState.forEach(c => { if (c > 0) chaser(c, art()); });
+        floodState.forEach((c, i) => { if (c !== null && L.floods[i]) flood(c, L.floods[i].dir, art()); });
         for (const [u, v] of food) if (seen(u - 14, v - 20, 28, 28)) snack(u, v);
         for (const q of pw) if (seen(q[0] - 24, q[1] - 28, 48, 56)) power(q);
         for (const [sx, sy] of L.k) if (seen(sx - 5, sy - 26, 40, 30)) spikes(sx, sy);
