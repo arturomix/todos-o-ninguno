@@ -785,6 +785,10 @@
 
         <div class="menu-card map-panel">
           <h2>Mapa</h2>
+          <div class="net-row" role="group" aria-label="Modo de juego" style="margin-bottom:12px">
+            <button id="mode-team" class="action-btn main" type="button">En equipo</button>
+            <button id="mode-race" class="action-btn" type="button">Carrera sin cuerda</button>
+          </div>
           <div id="map-picker" class="map-grid" role="group" aria-label="Elige el mapa"></div>
           <div class="stepper level-row" role="group" aria-label="Nivel para empezar">
             <button id="lv-minus" class="action-btn" type="button" aria-label="Nivel anterior">−</button>
@@ -1108,7 +1112,7 @@
       let T = 0;
       // ---- MAPAS: 8 mapas de 10 niveles que se generan siempre igual, más los 4 niveles de escalada ----
       const FLOOR = 300;
-      function makeLevel(m, n) {
+      function makeLevel(m, n, carrera) {
         let semilla = (m + 1) * 7919 + (n + 1) * 104729;
         const azar = (a, b) => {
           semilla = (semilla * 48271) % 2147483647;
@@ -1116,6 +1120,7 @@
         };
         const S = [], B = [], Lg = [[75, 230, 86]], K = [], P = [], crumble = [], shift = [], stackHints = [], traps = [];
         const acertijo = tipo => {
+          if (carrera) return;
           const gi = gates.length;
           if (tipo === 'suma') buttons.push({ x: x + 110, y: FLOOR, gateIdx: gi, w: 52 });
           else [50, 125, 200].forEach(d => buttons.push({ x: x + d, y: FLOOR, gateIdx: gi }));
@@ -1124,8 +1129,8 @@
           gates.push({ x: x + 290, y: 115, w: 22, h: 185, maxOpen: 178, mode: tipo, seed: azar(0, 839), cuentas });
           x += 390;
         };
-        const buttons = [{ x: 118, y: 230, gateIdx: 0 }];
-        const gates = [{ x: 415, y: 115, w: 22, h: 185, maxOpen: 178, mode: 'once' }];
+        const buttons = carrera ? [] : [{ x: 118, y: 230, gateIdx: 0 }];
+        const gates = carrera ? [] : [{ x: 415, y: 115, w: 22, h: 185, maxOpen: 178, mode: 'once' }];
         const PERFIL = [[262, 232, 262], [232, 164, 96, 164, 232], [280, 232, 280, 232, 280], [232, 168, 168, 232],
           [244, 296, 244], [244, 188, 132, 188, 244], [232, 164, 220, 164, 232], [264, 208, 208, 264]][m];
         const facil = n < 3;
@@ -1159,7 +1164,7 @@
         for (let i = 0; i < (facil ? 2 + Math.floor(n / 2) : 3 + n); i++) {
           x += azar(160, 230);
           if (n >= 5 && i % 2 === 0) { traps.push([x + 40, 92]); x += 200; }
-          const tipo = i % 3 === 1 ? equipo[e++ % equipo.length] : trampas[t++ % trampas.length];
+          const tipo = i % 3 === 1 && !carrera ? equipo[e++ % equipo.length] : trampas[t++ % trampas.length];
           if (tipo === 'relevo' || tipo === 'doble') puerta(tipo);
           else if (tipo === 'muro') {
             x += 130;
@@ -1217,20 +1222,24 @@
           traps,
           gates,
           buttons,
-          spots
+          spots: carrera ? [] : spots
         };
       }
 
       const CLIMB = 8; // índice del mapa de escalada
       const MAPS = Array.from({ length: 8 }, (_, m) => Array.from({ length: 10 }, (_, i) => makeLevel(m, i)));
       MAPS.push(CLIMB_LEVELS);
+      const RACE_MAPS = Array.from({ length: 8 }, (_, m) => Array.from({ length: 10 }, (_, i) => makeLevel(m, i, true)));
+      let race = false;
+      let winner = -1;
+      let count = 0;
       let map = 0;
       let LEVELS = MAPS[0];
       const artOf = (m, l) => (m === CLIMB ? l : m);
       const art = () => artOf(map, lv);
       function setLevel(m, l) {
-        map = MAPS[m] ? m : 0;
-        LEVELS = MAPS[map];
+        map = MAPS[m] && !(race && m === CLIMB) ? m : 0;
+        LEVELS = race ? RACE_MAPS[map] : MAPS[map];
         lv = Math.max(0, Math.min(LEVELS.length - 1, l | 0));
       }
 
@@ -1396,6 +1405,10 @@
         let tx = avgX - VIEW_W * (L.flat ? 0.38 : 0.45);
         let ty = avgY - VIEW_H * 0.56;
         const me = netMode && p[mySlotIndex];
+        if (race) {
+          const f = me || p.reduce((best, a) => (a.x > best.x ? a : best));
+          tx = f.x - VIEW_W * (me ? 0.38 : 0.6);
+        }
         if (me) {
           // Online cada uno tiene su cámara: que mi personaje nunca salga de la pantalla
           tx = Math.max(me.x - VIEW_W + 60, Math.min(me.x - 60, tx));
@@ -1491,7 +1504,7 @@
       function refreshStatus() {
         chatBox.classList.toggle('hidden', !netMode);
         if (netMode) {
-          statusMsg.textContent = `Sala ${roomCode} · Eres el Jugador ${mySlotIndex + 1}` +
+          statusMsg.textContent = `v5 · Sala ${roomCode} · Eres el Jugador ${mySlotIndex + 1}` +
             (IS_TOUCH ? '' : (soloInRoom() ? ` · ${keysOf(0)}` : ' · Muévete con A / D / W o con las flechas'));
         } else {
           statusMsg.textContent = IS_TOUCH ? '' :
@@ -1516,8 +1529,7 @@
         if (i === 0) return myInput();
         if (netMode && peerSlots[i]) {
           const slot = peerSlots[i];
-          const c = guestConns.find(q => q.peer === slot.id);
-          if (c && c.fast && c.fast.readyState === 'open' && performance.now() - slot.at > 600) return { l: 0, r: 0, u: 0 };
+          if (performance.now() - slot.at > 700) return { l: 0, r: 0, u: 0 };
           return slot.input;
         }
         const [, l, r, u] = C[i];
@@ -1531,7 +1543,8 @@
         const changed = msg !== lastSentInput;
         const data = { type: 'input', ...inp, n: ++inSeq };
         if (fastOpen(hostConn) && netTick % 2 === 0) hostConn.fast.send(JSON.stringify(data));
-        if (changed) hostConn.send(data);
+        const held = inp.l || inp.r || inp.u;
+        if (changed || (held && !fastOpen(hostConn) && netTick % 12 === 0)) hostConn.send(data);
         lastSentInput = msg;
       }
 
@@ -1548,11 +1561,12 @@
 
       function showEnd() {
         if (!gameoverOverlay.classList.contains('hidden')) return;
-        overlayTitle.textContent = won ? '¡Lo lograron juntos!' : 'Se acabaron las vidas';
-        overlayDesc.textContent = won
+        const champ = (netMode && peerSlots[winner] && peerSlots[winner].name) || (winner === 0 && (playerName || '').trim()) || `Jugador ${winner + 1}`;
+        overlayTitle.textContent = race ? `¡Ganó ${champ}!` : won ? '¡Lo lograron juntos!' : 'Se acabaron las vidas';
+        overlayDesc.textContent = race ? 'Llegó primero a la bandera.' : won
           ? `Completaron los ${LEVELS.length} niveles de ${MAP_META[map].name}.`
           : 'Reinicien el nivel para intentarlo otra vez.';
-        btnOverlayReset.textContent = won ? 'Jugar otra vez' : 'Reiniciar nivel';
+        btnOverlayReset.textContent = race ? 'Siguiente carrera' : won ? 'Jugar otra vez' : 'Reiniciar nivel';
         gameoverOverlay.classList.remove('hidden');
         drawEndArt();
       }
@@ -1560,6 +1574,8 @@
       function reset() {
         const L = LEVELS[lv];
         fail = 0;
+        winner = -1;
+        count = race ? 180 : 0;
         R = [];
         crumbleState = {};
         shiftState = {};
@@ -1578,10 +1594,11 @@
             && Math.abs(px + w * 0.75 - L.goalX) > 70 && !L.k.some(([qx, qy]) => Math.abs(qy - py) < 25 && Math.abs(qx + 13 - px - w * 0.75) < 45))
             .map(([px, py, w]) => [px + w * 0.75, py - 11]);
         const spacing = n > 4 ? 36 : 44;
-        p = Array.from({ length: n }, (_, i) => makePlayer(Math.max(24, (L.flat && n > 4 ? 45 : L.spawn[0]) + i * spacing), L.spawn[1] - 17, true));
+        p = Array.from({ length: n }, (_, i) => makePlayer(Math.max(24, race ? L.spawn[0] : (L.flat && n > 4 ? 45 : L.spawn[0]) + i * spacing), L.spawn[1] - 17, true));
         safe = p.map(a => [a.x, a.y]);
+        p.forEach(a => { a.safe = [a.x, a.y]; a.inv = 0; });
         pw = [];
-        if (Math.random() < 0.2) newPower(700);
+        if (!race && Math.random() < 0.2) newPower(700);
         syncState = { locked: false, dir: 0, ratio: 1 };
         [camX, camY] = computeTargetCam();
       }
@@ -1720,6 +1737,16 @@
         if (netMode && isHost) broadcastLobby();
       }
 
+      const modeTeam = document.getElementById('mode-team');
+      const modeRace = document.getElementById('mode-race');
+      function setMode(r) {
+        race = r;
+        chooseLevel(map, 0);
+        updateLobby();
+      }
+      modeTeam.onclick = () => { setMode(false); modeTeam.blur(); };
+      modeRace.onclick = () => { setMode(true); modeRace.blur(); };
+
       const lvMinus = document.getElementById('lv-minus');
       const lvPlus = document.getElementById('lv-plus');
       const lvValue = document.getElementById('lv-value');
@@ -1731,9 +1758,16 @@
         lvValue.textContent = `Nivel ${lv + 1} de ${LEVELS.length}`;
         lvMinus.disabled = guest || lv <= 0;
         lvPlus.disabled = guest || lv >= LEVELS.length - 1;
+        modeTeam.disabled = modeRace.disabled = guest;
+        modeTeam.classList.toggle('main', !race);
+        modeRace.classList.toggle('main', race);
+        modeTeam.setAttribute('aria-pressed', !race);
+        modeRace.setAttribute('aria-pressed', race);
         mapPicker.querySelectorAll('.map-card').forEach((c, i) => {
           c.classList.toggle('selected', i === map);
           c.setAttribute('aria-pressed', i === map);
+          c.disabled = race && i === CLIMB;
+          c.style.opacity = c.disabled ? 0.4 : 1;
         });
         document.documentElement.style.setProperty('--earth', MAP_META[art()].colors[4]);
       }
@@ -2128,8 +2162,17 @@
           : (gameRunning ? 'Volver a la partida' : 'Esperando al host...');
       }
 
+      let relayTx = 0;
+      let stateCount = 0;
+      const behind = c => c.rtt !== undefined && (c.rtt - c.minRtt > 200 || performance.now() - c.ackAt > 1000);
       function broadcast(msg) {
+        const now = performance.now();
+        const isState = msg.type === 'state';
         guestConns.forEach(c => {
+          if (isState && c && !c.relay) {
+            if (behind(c) && now - c.lastTx < 250) return;
+            c.lastTx = now;
+          }
           if (c && msg.type === 'state' && fastOpen(c)) {
             if (c.fast.bufferedAmount < 4000) c.fast.send(JSON.stringify(msg));
             return;
@@ -2137,6 +2180,8 @@
           // Si la red del invitado va atrasada se salta este estado: no se hace cola
           if (c && c.open && !c.relay && !(msg.type === 'state' && c.dataChannel && c.dataChannel.bufferedAmount > 4000)) c.send(msg);
         });
+        if (isState && guestConns.some(c => c.relay && behind(c)) && now - relayTx < 250) return;
+        if (isState) relayTx = now;
         if (relay && relay.toAll) relay.toAll(msg); // un solo envío para todos los de la reserva
       }
 
@@ -2152,6 +2197,7 @@
         peerSlots.forEach((s, i) => { sk[i] = s.skin; });
         const payload = {
           type: 'lobby',
+          race,
           map,
           lv,
           flag: flagSelect ? flagSelect.value : 'ES',
@@ -2251,6 +2297,10 @@
               else conn.send(pong);
             } else if (data.type === 'chat') {
               relayChat(slot.name, data.text);
+            } else if (data.type === 'ack') {
+              conn.ackAt = performance.now();
+              conn.rtt = conn.ackAt - data.ts;
+              conn.minRtt = Math.min(conn.minRtt === undefined ? conn.rtt : conn.minRtt, conn.rtt);
             } else if (data.type === 'input') {
               if (data.n <= slot.n) return;
               slot.n = data.n;
@@ -2357,6 +2407,7 @@
             if (data.type === 'full') {
               leaveRoom('La sala está llena (máx. 8 jugadores).');
             } else if (data.type === 'lobby') {
+              race = !!data.race;
               setLevel(data.map, data.lv);
               syncMapPicker();
               if (flagSelect && data.flag && flagSelect.value !== data.flag) {
@@ -2396,8 +2447,15 @@
             } else if (data.type === 'state') {
               if (data.seq <= lastSeq) return; // llegó tarde
               lastSeq = data.seq;
-              const jump = map !== data.map || lv !== data.lv || !p[0] || Math.abs(p[0].x - data.p[0].x) > 300;
-              if (map !== data.map || lv !== data.lv) setLevel(data.map, data.lv);
+              if (stateCount++ % 3 === 0) {
+                const ack = { type: 'ack', ts: data.ts };
+                if (fastOpen(hostConn)) hostConn.fast.send(JSON.stringify(ack));
+                else hostConn.send(ack);
+              }
+              const jump = map !== data.map || lv !== data.lv || race !== data.race || !p[0] || Math.abs(p[0].x - data.p[0].x) > 300;
+              if (map !== data.map || lv !== data.lv || race !== data.race) { race = data.race; setLevel(data.map, data.lv); }
+              winner = data.winner;
+              count = data.count;
               T = data.T;
               const now = performance.now();
               if (jump) snaps = [];
@@ -2508,7 +2566,7 @@
           if (hostConn && hostConn.open) hostConn.send({ type: 'reset' });
           return;
         }
-        if (won) setLevel(map, 0);
+        if (won) setLevel(map, race ? (lv + 1) % LEVELS.length : 0);
         won = false;
         gameOver = false;
         lives = MAX_TRIES;
@@ -2786,6 +2844,46 @@
         }
       }
 
+      // Solo choca quien venía separado: así pueden salir todos del mismo punto
+      function pushApart() {
+        p.forEach((a, i) => p.slice(i + 1).forEach(b => {
+          const dx = b.x - a.x;
+          if (a.inv || b.inv || Math.abs(dx) >= 26 || Math.abs(a.y - b.y) >= 28 || Math.abs(b.px - a.px) < 24) return;
+          const half = (26 - Math.abs(dx)) / 2 * (Math.sign(b.px - a.px) || 1);
+          a.x = Math.max(15, a.x - half);
+          b.x = Math.max(15, b.x + half);
+          solid(a);
+          solid(b);
+        }));
+      }
+
+      // Carrera: cada quien cae y reaparece por su cuenta; gana el primero en la bandera
+      function stepRace(L, worldMaxY) {
+        const spots = L.p.concat(ledges().filter(q => !L.crumble.includes(q[3])));
+        p.forEach((a, i) => {
+          if (a.inv > 0) a.inv--;
+          const trap = L.flat && L.traps.some(([u, w]) => a.x > u - 30 && a.x < u + w + 30);
+          if (a.g && !trap && !a.inv && spots.some(([u, v, w]) => Math.abs(a.y + 17 - v) < 1 && a.x > u + 15 && a.x < u + w - 15)) a.safe = [a.x, a.y];
+          if (a.y > worldMaxY || (!a.inv && hit(a))) {
+            const from = a.safe;
+            Object.assign(a, { x: from[0], y: from[1], px: from[0], py: from[1], vx: 0, vy: 0, inv: 90 });
+          }
+          food = food.filter(([u, v]) => {
+            if (a.f < MAX_FOOD && Math.abs(a.x - u) < 16 && Math.abs(a.y - v) < 22) {
+              a.f = Math.min(MAX_FOOD, a.f + (isJunk(u) ? 2 : 1));
+              return false;
+            }
+            return true;
+          });
+          if (winner < 0 && Math.abs(a.x - L.goalX) < 55 && a.y < L.goalY && a.y > L.goalY - 120) {
+            a.done = true;
+            winner = i;
+            won = true;
+            showEnd();
+          }
+        });
+      }
+
       function step() {
         if (inMenu) return;
         if (netMode && !isHost) {
@@ -2818,6 +2916,12 @@
         }
         if (won || gameOver) return;
         T++;
+
+        if (race && count > 0) {
+          if (--count === 0) say('¡Ya!');
+          followCam();
+          return;
+        }
 
         const L = LEVELS[lv];
         const worldMaxX = L.worldW - 15;
@@ -2862,7 +2966,7 @@
           const rescue = L.flat
             ? a.y > 288 && p.some(q => q !== a && q.g)
             : p.some(q => q !== a && q.g && q.y < a.y - 4 && a.onT < T - 30 && q.onT < T - 30);
-          if (!fail && a.f < MAX_FOOD && jumpPressed && !a.g && rescue && a.vy > 0) {
+          if (!fail && a.f < MAX_FOOD && jumpPressed && !a.g && !race && rescue && a.vy > 0) {
             a.vy = L.flat ? -0.8 : -0.9;
           }
           a.px = a.x;
@@ -2899,7 +3003,7 @@
           ropeLen = Math.max(most, ropeLen - 1.5);
         }
 
-        for (let it = 0; pot.sin <= 0 && it < 3; it++) {
+        for (let it = 0; !race && pot.sin <= 0 && it < 3; it++) {
           for (let i = 1; i < p.length; i++) {
             const a = p[i - 1];
             const b = p[i];
@@ -2959,7 +3063,7 @@
         }
 
         syncState.locked = !fail && ropeTaut;
-        syncState.dir = allSameDir ? activeDirs[0] : 0;
+        syncState.dir = allSameDir && !race ? activeDirs[0] : 0;
         syncState.ratio = ropeTaut ? (allSameDir ? 1 : 0.05) : 1;
 
         followCam();
@@ -2977,6 +3081,11 @@
         }
 
         p.forEach(solid);
+        if (race) {
+          pushApart();
+          stackUp();
+          return stepRace(L, worldMaxY);
+        }
         stackUp();
         markSafe(L);
         checkWall(L);
@@ -3016,7 +3125,7 @@
       }
 
       function cuerda() {
-        if (pot.sin > 0) {
+        if (race || pot.sin > 0) {
           R = [];
           return;
         }
@@ -4121,7 +4230,7 @@
         x.font = '600 16px Fredoka,sans-serif';
         const label = `Nivel ${lv + 1}/${LEVELS.length}`;
         const lw = x.measureText(label).width;
-        const hearts = Math.max(MAX_TRIES, lives);
+        const hearts = race ? 0 : Math.max(MAX_TRIES, lives);
         panel(12, lw + 28 + hearts * 22);
         x.fillStyle = INK;
         x.fillText(label, 26, y0 + 23);
@@ -4154,7 +4263,7 @@
           });
 
         if (netMode && !isHost && hostConn) {
-          bigText(`${fastOpen(hostConn) ? 'Conexión directa' : hostConn.relay ? 'Servidor de reserva (lento)' : 'Conexión básica'} · ${Math.round(ping)} ms`, VIEW_W / 2, VIEW_H - 12, 13);
+          bigText(`v5 · ${fastOpen(hostConn) ? 'Conexión directa' : hostConn.relay ? 'Servidor de reserva (lento)' : 'Conexión básica'} · ${Math.round(ping)} ms`, VIEW_W / 2, VIEW_H - 12, 13);
         }
 
         // Poderes activos y lo que les queda
@@ -4253,7 +4362,7 @@
         for (const [sx, sy] of L.k) if (seen(sx - 5, sy - 26, 40, 30)) spikes(sx, sy);
         flagpole(L.goalX, L.goalY);
 
-        for (const q of pot.sin > 0 ? [] : R.slice(0, p.length - 1)) {
+        for (const q of race || pot.sin > 0 ? [] : R.slice(0, p.length - 1)) {
           rope(() => q.forEach((o, j) => (j ? x.lineTo(o.x, o.y) : x.moveTo(o.x, o.y))), syncState.locked);
         }
         const mood = won ? 'win' : fail || gameOver ? 'sad' : '';
@@ -4279,14 +4388,17 @@
 
         hud();
         const my = Math.max(120 + hudY, VIEW_H * 0.27);
-        if (fail && !gameOver) {
+        if (race && count > 0) {
+          introT = 0;
+          bigText(String(Math.ceil(count / 60)), VIEW_W / 2, my, 80, '#ffc83d');
+        } else if (fail && !gameOver) {
           bigText('¡Todos abajo!', VIEW_W / 2, my, 40);
           bigText(lives > 1 ? `Quedan ${lives} vidas` : lives === 1 ? 'Queda 1 vida' : 'Sin vidas', VIEW_W / 2, my + 34, 20, '#ffc83d');
         } else if (introT && !won && !gameOver) {
           x.globalAlpha = Math.min(1, introT / 25);
           bigText(`Nivel ${lv + 1}`, VIEW_W / 2, my - 36, 20, '#ffc83d');
           bigText(MAP_META[map].name, VIEW_W / 2, my, 42);
-          if (L.flat) fitText(TIPS[lv % TIPS.length], VIEW_W / 2, my + 30, 17);
+          if (L.flat) fitText(race ? 'Cada quien por su cuenta: gana el primero' : TIPS[lv % TIPS.length], VIEW_W / 2, my + 30, 17);
           x.globalAlpha = 1;
         } else if (T - note[1] < 170 && !won && !gameOver) {
           x.globalAlpha = Math.min(1, (170 - T + note[1]) / 25);
@@ -4331,7 +4443,7 @@
           x.setTransform(2, 0, 0, 2, 0, 0);
           x.clearRect(0, 0, 280, 84);
           const gap = Math.min(52, 240 / p.length);
-          teamRow(p.map((_, i) => sk[i] % A.length), 140, 76, gap, i => ({ mood: won ? 'win' : 'sad', hop: won && i % 2 ? 8 : 0 }));
+          teamRow(race ? [sk[winner] % A.length] : p.map((_, i) => sk[i] % A.length), 140, 76, gap, i => ({ mood: won ? 'win' : 'sad', hop: won && i % 2 ? 8 : 0 }));
         });
       }
 
@@ -4480,7 +4592,11 @@
           lastBroadcast = now;
           broadcast({
             type: 'state',
+            race,
+            winner,
+            count,
             seq: ++netSeq,
+            ts: performance.now(),
             map,
             lv,
             T,
