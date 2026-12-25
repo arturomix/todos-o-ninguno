@@ -929,6 +929,7 @@
       let lastSentInput = '';
       let inMenu = true;
       let isHost = true;
+      const VERSION = 6; // sube cuando cambia lo que se mandan los jugadores
       const NET_HELP = 'Crea una sala y comparte el código, o escribe el que te pasaron.';
       let playerName = 'Jugador 1';
       let flagSelect = null;
@@ -1111,130 +1112,423 @@
       ];
 
       let T = 0;
-      // ---- MAPAS: 8 mapas de 10 niveles que se generan siempre igual, más los 4 niveles de escalada ----
+      // ---- MAPAS: 8 mapas de 10 niveles, más los 4 de escalada ----
+      // Cada nivel es una lista de retos puestos uno detrás de otro (están en makeLevel).
+      // Para cambiar un nivel basta con cambiar su lista.
       const FLOOR = 300;
+      const ROUTES = [
+        [ // Pradera
+          ['Primeros pasos', 'relevo resorte estrellas'],
+          ['La caja perdida', 'cajaMuro hueco globos'],
+          ['Colina arriba', 'montana doble llave'],
+          ['Luz roja, luz verde', 'semaforo muro estrellas puente'],
+          ['Un puente de caja', 'cajaPozo globos relevoAlto resorte'],
+          ['El ascensor del granjero', 'ascensor puas suma flotante'],
+          ['Arriba y abajo', 'relevoAlto cajaBoton zigzag estrellas sierra'],
+          ['Picnic accidentado', 'patrulla globos cajaPozo doble montana'],
+          ['Cuidado donde pisas', 'trampa semaforo cajaMuro orden pinchos'],
+          ['La gran excursión', 'botonAlto estrellas huida ascensor cajaPozo resorte']
+        ],
+        [ // Atardecer
+          ['Viento a favor', 'ventilador relevo escalera'],
+          ['El montacargas', 'montacargas puente estrellas'],
+          ['Feria de globos', 'globos cajaBoton liana'],
+          ['Equipaje pesado', 'cajaMuro montacargas flotante doble'],
+          ['El jardín colgante', 'liana llave escalera cajaPozo'],
+          ['Hora punta', 'semaforo ventilador botonAlto patrulla'],
+          ['Vuelo sin motor', 'fantasma ventilador suma estrellas muro'],
+          ['Azoteas', 'ascensor zigzag relevoAlto montacargas fragil'],
+          ['La hora dorada', 'orden torre cinta globos cajaBoton'],
+          ['Último tren', 'huida montacargas llave semaforo cajaPozo escalera']
+        ],
+        [ // Costa
+          ['Todos a la balsa', 'balsa relevo estrellas'],
+          ['¡Que viene la ola!', 'huida resorte cajaMuro'],
+          ['El muelle roto', 'puente globos balsa'],
+          ['Cinta de equipajes', 'cinta cajaPozo balsa doble'],
+          ['El tesoro', 'llave pinchos ascensor relevoAlto'],
+          ['Marea alta', 'balsa montacargas suma patrulla'],
+          ['Puerto con prisa', 'cajaBoton cinta estrellas huida hueco'],
+          ['Faro lejano', 'ventilador balsa semaforo llave muro'],
+          ['Contrabando', 'cajaPozo fragil botonAlto cinta orden'],
+          ['Tormenta', 'goteras balsa huida cajaMuro globos doble']
+        ],
+        [ // Volcán
+          ['Corre, corre', 'puente huida relevo'],
+          ['Llueven piedras', 'goteras cajaMuro resorte'],
+          ['La cueva', 'cueva estrellas torre'],
+          ['Puente de ceniza', 'fragil ascensor goteras doble'],
+          ['La llave caliente', 'torre llave huida cajaBoton'],
+          ['Sierras al rojo', 'sierra cajaPozo cueva globos'],
+          ['Respiradero', 'ventilador goteras relevoAlto estrellas fragil'],
+          ['Mina abandonada', 'cueva cajaMuro montacargas orden patrulla'],
+          ['Suelo traidor', 'trampa huida botonAlto cajaPozo sierra'],
+          ['Erupción', 'goteras cueva ascensor huida llave zigzag']
+        ],
+        [ // Hielo
+          ['Patinaje', 'patrulla cajaMuro globos'],
+          ['Carámbanos', 'goteras relevo ventilador'],
+          ['Ahora sí, ahora no', 'fantasma estrellas cueva'],
+          ['La caja que resbala', 'cajaBoton puente muro goteras'],
+          ['Avalancha', 'huida ascensor doble resorte'],
+          ['El palacio helado', 'montacargas llave fantasma relevoAlto'],
+          ['Quietos o al frío', 'semaforo cueva cajaPozo globos escalera'],
+          ['Lago partido', 'balsa goteras suma patrulla estrellas'],
+          ['Trineo sin freno', 'cinta fantasma cajaMuro botonAlto hueco'],
+          ['La cumbre blanca', 'montana huida ascensor cajaPozo fantasma llave']
+        ],
+        [ // Espacio
+          ['Primer portal', 'portal estrellas relevo'],
+          ['Rayos y truenos', 'rayos ascensor globos'],
+          ['Plataformas fantasma', 'fantasma cajaBoton portal'],
+          ['Estación en obras', 'cajaMuro rayos montacargas doble'],
+          ['Paseo lunar', 'flotante portal llave semaforo'],
+          ['Carga espacial', 'cajaPozo ventilador portal relevoAlto'],
+          ['Zona láser', 'rayos fantasma suma ascensor balsa'],
+          ['Lluvia de meteoros', 'goteras estrellas portal muro rayos'],
+          ['Agujero negro', 'huida portal cajaBoton orden globos'],
+          ['Llamada a la Tierra', 'ascensor rayos cajaPozo fantasma portal llave']
+        ],
+        [ // Jungla
+          ['De liana en liana', 'liana relevo globos'],
+          ['Cocos', 'goteras llave cajaMuro'],
+          ['El templo', 'ascensor torre estrellas'],
+          ['Río bravo', 'balsa liana cajaBoton patrulla'],
+          ['Trampas antiguas', 'trampa cueva botonAlto liana'],
+          ['La gran piedra', 'huida montana relevoAlto globos'],
+          ['Ruinas', 'cajaPozo torre orden goteras muro'],
+          ['Copas de los árboles', 'escalera montacargas liana estrellas doble'],
+          ['El ídolo dorado', 'llave trampa huida cajaMuro zigzag'],
+          ['Corazón de la jungla', 'torre cajaPozo goteras ascensor semaforo liana']
+        ],
+        [ // Noche
+          ['Contar estrellas', 'estrellas relevo resorte'],
+          ['Sin hacer ruido', 'semaforo llave puente'],
+          ['La casa encantada', 'cueva fantasma cajaMuro'],
+          ['Farolas', 'rayos globos cajaPozo doble'],
+          ['El desván', 'relevoAlto ascensor estrellas trampa'],
+          ['Sonámbulos', 'semaforo zigzag cajaBoton cueva'],
+          ['Pasadizo secreto', 'portal muro rayos llave fragil'],
+          ['Búhos', 'ventilador botonAlto patrulla estrellas suma'],
+          ['Medianoche', 'huida fantasma cajaPozo orden cueva'],
+          ['Hasta el amanecer', 'llave semaforo ascensor rayos globos cajaMuro']
+        ]
+      ];
+      // La carrera tiene sus propias pistas: nada de puertas ni esperas, y siempre algún atajo
+      const TRACKS = [
+        'dobleRuta montana trampolines patrulla resorte turbo puente semaforo atajo pinchos globitos zigzag',
+        'ventilador turbo escalera atajo cinta liana trampolines dobleRuta montacargas esquiva semaforo globitos',
+        'balsa cinta turbo trampolines dobleRuta puente atajo pinchos resorte patrulla goteras semaforo',
+        'goteras turbo cueva dobleRuta fragil sierra atajo trampolines torre patrulla puas semaforo',
+        'fantasma turbo patrulla goteras dobleRuta cueva cinta atajo montana trampolines puente semaforo',
+        'rayos atajo fantasma turbo trampolines goteras dobleRuta ventilador semaforo flotante balsa globitos',
+        'liana turbo goteras trampolines dobleRuta trampa atajo montana torre semaforo zigzag cueva',
+        'cueva atajo rayos turbo fantasma dobleRuta patrulla trampolines semaforo esquiva resorte escalera'
+      ].map(q => q.split(' '));
+
       function makeLevel(m, n, carrera) {
         let semilla = (m + 1) * 7919 + (n + 1) * 104729 + (carrera ? 31337 : 0);
         const azar = (a, b) => {
           semilla = (semilla * 48271) % 2147483647;
           return a + Math.floor(semilla / 2147483647 * (b - a + 1));
         };
-        const S = [], B = [], Lg = [[75, 230, 86]], K = [], P = [], crumble = [], shift = [], stackHints = [], traps = [], vines = [], springs = [];
-        const acertijo = tipo => {
-          if (carrera) return;
-          const gi = gates.length;
-          if (tipo === 'suma') buttons.push({ x: x + 110, y: FLOOR, gateIdx: gi, w: 52 });
-          else [50, 125, 200].forEach(d => buttons.push({ x: x + d, y: FLOOR, gateIdx: gi }));
-          const a = azar(2, 4), b = azar(5, 6);
-          const cuentas = bolsa([[a + '×2', a * 2], [b + '+' + b, b * 2], [(b + 9) + '−8', b + 1]]);
-          gates.push({ x: x + 290, y: 115, w: 22, h: 185, maxOpen: 178, mode: tipo, seed: azar(0, 839), cuentas });
-          x += 390;
-        };
-        const buttons = carrera ? [] : [{ x: 118, y: 230, gateIdx: 0 }];
-        const gates = carrera ? [] : [{ x: 415, y: 115, w: 22, h: 185, maxOpen: 178, mode: 'once' }];
-        const PERFIL = [[262, 232, 262], [232, 164, 96, 164, 232], [280, 232, 280, 232, 280], [232, 168, 168, 232],
-          [244, 296, 244], [244, 188, 132, 188, 244], [232, 164, 220, 164, 232], [264, 208, 208, 264]][m];
+        const bolsa = lista => lista.map(v => [azar(0, 999), v]).sort((a, b) => a[0] - b[0]).map(v => v[1]);
+        const S = [], B = [], Lg = [], K = [], P = [], M = [], crumble = [], shift = [], traps = [], vines = [], springs = [];
+        const fans = [], belts = [], drops = [], beams = [], stars = [], lifts = [], crates = [], portals = [], lights = [], chases = [], bounces = [], pads = [];
+        const buttons = [], gates = [], spots = [], parts = [], blink = {};
         const facil = n < 3;
         const ancho = Math.max(72, [104, 96, 88, 108, 100, 80, 92, 98][m] - n * 3) + (facil ? 14 : 0);
         const g = [44, 50, 40, 54, 46, 58, 48, 52][m] + Math.min(8, n) - (facil ? 8 : 0);
         let inicio = 0;
-        let x = 620;
-        const suelo = a => { P.push([inicio, x]); inicio = x + a; x = inicio; };
+        let x = 330;
+        const suelo = a => { P.push([inicio, x]); inicio = x + a; x = inicio; }; // deja un hueco de ese ancho
         const sobreHueco = (alturas, tipo) => {
           alturas.forEach((y, i) => {
-            if (tipo === 'puente' || tipo === 'fragil') crumble.push(Lg.length);
+            if (tipo === 'puente') crumble.push(Lg.length);
             if (tipo === 'esquiva') shift.push([Lg.length, i < alturas.length / 2 ? -14 : 14]);
+            if (tipo === 'fantasma') blink[Lg.length] = [260, 205, i % 2 * 130];
             Lg.push([x + g + i * (ancho + g), y, ancho]);
           });
           suelo(g + alturas.length * (ancho + g));
         };
-        // relevo: abre solo mientras alguien pisa. doble: hay que pisar los dos botones a la vez
-        const puerta = tipo => {
-          const c = x + 170;
-          const gi = gates.length;
-          const xs = tipo === 'relevo' ? [c - 55, c + 55] : [c - 140, c - 40];
-          for (const bx of xs) buttons.push({ x: bx, y: FLOOR, gateIdx: gi });
-          gates.push({ x: tipo === 'relevo' ? c - 11 : c + 30, y: 115, w: 22, h: 185, maxOpen: 178, mode: tipo === 'relevo' ? 'hold' : 'duo' });
-          x += 340;
+        const puerta = (gx, mode, extra) => gates.push({ x: gx, y: 115, w: 22, h: 185, maxOpen: 178, mode, ...extra }) - 1;
+        const boton = (bx, gi, y = FLOOR, w) => buttons.push({ x: bx, y, gateIdx: gi, ...(w ? { w } : {}) });
+        const acertijo = tipo => {
+          const a = azar(2, 4), b = azar(5, 6);
+          const cuentas = bolsa([[a + '×2', a * 2], [b + '+' + b, b * 2], [(b + 9) + '−8', b + 1]]);
+          const gi = puerta(x + 290, tipo, { seed: azar(0, 839), cuentas });
+          if (tipo === 'suma') boton(x + 110, gi, FLOOR, 52);
+          else [50, 125, 200].forEach(d => boton(x + d, gi));
+          x += 330;
         };
-        const bolsa = lista => lista.map(v => [azar(0, 999), v]).sort((a, b) => a[0] - b[0]).map(v => v[1]);
-        const ESTILO = [['resorte', 'flotante', 'hueco'], ['liana', 'escalera', 'puente'], ['pinchos', 'puente', 'resorte'],
-          ['liana', 'torre', 'zigzag'], ['resorte', 'hueco', 'esquiva'], ['torre', 'liana', 'flotante'],
-          ['zigzag', 'pinchos', 'liana'], ['torre', 'resorte', 'escalera']][m];
-        const extra = facil ? [] : ['puas', 'sierra', 'fragil', 'esquiva', 'zigzag', 'liana', 'resorte'];
-        // Primero lo propio del mapa; después se va complicando
-        const trampas = ESTILO.concat(bolsa(extra), bolsa(ESTILO));
-        const equipo = facil ? ['relevo'] : bolsa(['relevo', 'muro', 'doble']);
-        let t = 0;
-        let e = 0;
-        for (let i = 0; i < (carrera ? 14 + n : facil ? 2 + Math.floor(n / 2) : 3 + n); i++) {
-          x += azar(160, 230);
-          if (n >= 5 && i % (carrera ? 4 : 2) === 0) { traps.push([x + 40, 92]); x += 200; }
-          const tipo = i % 3 === 1 && !carrera ? equipo[e++ % equipo.length] : trampas[t++ % trampas.length];
-          if (tipo === 'relevo' || tipo === 'doble') puerta(tipo);
-          else if (tipo === 'escalera') sobreHueco([244, 188, 132, 188, 244], tipo);
-          else if (tipo === 'zigzag') sobreHueco([262, 200, 262, 200, 262], tipo);
-          else if (tipo === 'liana') { // escalar y saltar desde lo alto
-            vines.push([x + 30, 62]);
+
+        const RETOS = {
+          // --- En equipo ---
+          relevo() { // la puerta solo está abierta mientras alguien pisa: primero uno y luego el otro
+            const gi = puerta(x + 109, 'hold');
+            boton(x + 65, gi);
+            boton(x + 175, gi);
+            x += 230;
+          },
+          relevoAlto() { // igual, pero un botón está en el piso de arriba
+            Lg.push([x + 60, 212, 240]);
+            const gi = puerta(x + 262, 'hold');
+            boton(x + 200, gi, 212);
+            boton(x + 312, gi);
+            x += 360;
+          },
+          doble() { // los dos botones a la vez
+            const gi = puerta(x + 210, 'duo');
+            boton(x + 40, gi);
+            boton(x + 140, gi);
+            x += 250;
+          },
+          botonAlto() { // el botón solo se alcanza subiéndose uno encima de otro
+            const gi = puerta(x + 330, 'once');
+            Lg.push([x + 90, 168, 100]);
+            boton(x + 140, gi, 168);
+            x += 370;
+          },
+          muro() { B.push([x + 60, 170, 90]); x += 170; },
+          cajaMuro() { // la caja sirve de escalón
+            crates.push({ x: x + 90, min: x + 60, max: x + 278 });
+            B.push([x + 300, 170, 90]);
+            x += 410;
+          },
+          cajaPozo() { // la caja cae en el pozo y hace de puente
+            x += 300;
+            crates.push({ x: x - 210, min: x - 240, max: x + 115, pit: x + 115 });
+            suelo(230);
+          },
+          cajaBoton() { // la caja se queda pisando el botón
+            crates.push({ x: x + 90, min: x + 60, max: x + 260 });
+            const gi = puerta(x + 420, 'hold');
+            boton(x + 260, gi);
+            x += 460;
+          },
+          ascensor() { // solo sube cuando están todos
+            const w = azar(200, 260);
+            lifts.push([x + 40, FLOOR - 6, 160, 164]);
+            B.push([x + 205, 130, w, 170]);
+            if (n > 4) K.push([x + 205 + w / 2 + 10, 130]);
+            x += 205 + w + 20;
+          },
+          estrellas() { // hay que juntar las tres para abrir
+            const tipo = azar(0, 2);
+            const gi = gates.length;
+            if (tipo === 0) {
+              Lg.push([x + 50, 225, 90], [x + 190, 160, 90], [x + 330, 225, 90]);
+              stars.push([x + 95, 188, gi], [x + 235, 118, gi], [x + 375, 188, gi]);
+            } else if (tipo === 1) {
+              springs.push(x + 50);
+              Lg.push([x + 170, 170, 110]);
+              S.push([x + 390, 286, 60, 0, 0.02, 12]);
+              stars.push([x + 50, 105, gi], [x + 225, 130, gi], [x + 390, 205, gi]);
+            } else {
+              B.push([x + 110, 238, 100, 62], [x + 210, 176, 110, 124]);
+              stars.push([x + 60, 205, gi], [x + 265, 110, gi], [x + 410, 205, gi]);
+            }
+            puerta(x + 510, 'stars');
+            x += 550;
+          },
+          llave() { // una llave en un sitio alto
+            const tipo = azar(0, 2);
+            if (tipo === 0) {
+              vines.push([x + 50, 84]);
+              Lg.push([x + 82, 116, 120]);
+              stars.push([x + 165, 78, gates.length, 1]);
+            } else if (tipo === 1) {
+              fans.push([x + 30, 90, 120]);
+              Lg.push([x + 135, 150, 100]);
+              stars.push([x + 195, 112, gates.length, 1]);
+            } else {
+              Lg.push([x + 40, 230, 84]);
+              blink[Lg.length] = [200, 140, 0];
+              Lg.push([x + 160, 166, 100]);
+              stars.push([x + 215, 118, gates.length, 1]);
+            }
+            puerta(x + 380, 'stars');
+            x += 420;
+          },
+          globos() { // rebotar de globo en globo hasta la llave
+            bounces.push([x + 70, 246], [x + 160, 204], [x + 250, 162]);
+            stars.push([x + 335, 96, gates.length, 1]);
+            puerta(x + 460, 'stars');
+            x += 500;
+          },
+          portal() { // se activa cuando están todos dentro
+            const de = x + 70;
+            x += 130;
+            suelo(560);
+            portals.push([de, FLOOR, x + 60]);
+            x += 110;
+          },
+          huida() { // algo grande los persigue
+            const x0 = x;
+            x += 320;
+            suelo(56);
+            B.push([x + 130, 262, 90, 38]);
+            x += 350;
+            suelo(56);
+            chases.push([x0, x + 220, facil ? 2 : 2.4]);
+            x += 240;
+          },
+          suma() { acertijo('suma'); },
+          orden() { acertijo('orden'); },
+
+          // --- Para cualquiera ---
+          semaforo() { lights.push([x + 40, 400, azar(0, 200)]); x += 470; },
+          balsa() {
+            x += 10;
+            M.push([x + 70, 294, 124, 16, 52, 0, 0.015, 0], [x + 256, 294, 124, 16, 52, 0, 0.015, Math.PI]);
+            suelo(450);
+          },
+          montacargas() {
+            M.push([x + 50, 214, 104, 16, 0, 78, 0.018, azar(0, 3)]);
+            B.push([x + 160, 136, 200, 164]);
+            if (n > 5) K.push([x + 255, 136]);
+            x += 380;
+          },
+          ventilador() {
+            fans.push([x + 40, 96, 118]);
+            B.push([x + 145, 160, 130, 140]);
+            x += 330;
+            fans.push([x + 55, 140, 180]);
+            suelo(250);
+          },
+          cinta() {
+            belts.push([x + 30, 280, -1]);
+            K.push([x + 120, FLOOR], [x + 235, FLOOR]);
+            x += 340;
+            if (n > 3) { belts.push([x, 200, 1]); K.push([x + 165, FLOOR]); x += 240; }
+          },
+          fantasma() { sobreHueco(facil ? [272, 272, 272] : [272, 250, 250, 272], 'fantasma'); },
+          rayos() {
+            const c = facil ? 2 : 3;
+            for (let j = 0; j < c; j++) beams.push([x + 70 + j * 130, 170, 62, j * 60]);
+            x += 70 + c * 130;
+          },
+          goteras() {
+            const c = facil ? 3 : 4;
+            for (let j = 0; j < c; j++) drops.push([x + 60 + j * 95, 165, (j * 71) % 165]);
+            x += 60 + c * 95;
+          },
+          cueva() {
+            B.push([x + 30, -130, 420, 348]);
+            x += 150;
+            suelo(44);
+            x += 120;
+            suelo(44);
+            x += 130;
+          },
+          montana() {
+            B.push([x + 20, 250, 90, 50], [x + 110, 200, 90, 100], [x + 200, 150, 190, 150], [x + 390, 200, 90, 100], [x + 480, 250, 90, 50]);
+            if (!facil) K.push([x + 285, 150]);
+            x += 600;
+          },
+          patrulla() {
+            S.push([x + 170, 286, 110, 0, 0.018, 12]);
+            if (n > 4) S.push([x + 400, 286, 90, 0, 0.018, 12]);
+            x += n > 4 ? 530 : 320;
+          },
+          liana() { // escalar y saltar desde lo alto
+            vines.push([x + 30, 86]);
             x += 70;
-            Lg.push([x - 22, 100, 110], [x + 150, 150, 80], [x + 290, 220, 75]);
-            if (n >= 4) S.push([x + 120, 190, 0, 60, 0.02, 13]);
-            suelo(400);
-          } else if (tipo === 'torre') { // dos lianas seguidas
-            vines.push([x + 30, 120]);
-            Lg.push([x + 48, 160, 90], [x + 250, 60, 110], [x + 440, 170, 70]);
-            vines.push([x + 180, 30]);
-            Lg.push([x + 140, 215, 80]);
+            Lg.push([x - 8, 124, 132], [x + 164, 168, 112], [x + 308, 226, 90]);
+            suelo(410);
+          },
+          torre() { // dos lianas seguidas
+            vines.push([x + 30, 130], [x + 208, 66]);
+            Lg.push([x + 62, 168, 100], [x + 236, 104, 130], [x + 410, 180, 96]);
             x += 70;
-            suelo(470);
-          } else if (tipo === 'resorte') { // rebotar hasta una repisa alta
+            suelo(480);
+          },
+          resorte() { // rebotar hasta una repisa alta
             springs.push(x + 35);
             x += 80;
-            Lg.push([x + 40, 125, 100], [x + 230, 190, 80]);
-            suelo(340);
-          } else if (tipo === 'pinchos') { // rebotar por encima de las púas
+            Lg.push(carrera ? [x + 40, 125, 100] : [x + 20, 176, 120], [x + (carrera ? 230 : 210), 206, 96]);
+            suelo(350);
+          },
+          pinchos() { // rebotar por encima de las púas
             springs.push(x + 30);
-            for (let j = 0; j < (facil ? 2 : 3); j++) K.push(x + 95 + j * 38);
+            for (let j = 0; j < (facil ? 2 : 3); j++) K.push([x + 95 + j * 38, FLOOR]);
+            x += 260;
+          },
+          hueco() { x += 20; suelo(76 + n * 4); },
+          puas() { for (let j = 0; j < (n >= 6 ? 3 : 2); j++) { K.push([x + 60, FLOOR]); x += 170; } },
+          sierra() {
+            const v = 0.016 + n * 0.0012;
+            S.push([x + 80, 205, 0, 58, v, 13], [x + 260, 205, 0, -58, v, 13]);
             x += 330;
-          }
-          else if (tipo === 'muro') {
-            x += 130;
-            stackHints.push([x + 45, 148]);
-            B.push([x, 170, 90]);
-            x += 180;
-          } else if (tipo === 'hueco') suelo(70 + n * 4);
-          else if (tipo === 'puas') {
-            for (let j = 0; j < (n >= 6 ? 3 : 2); j++) { K.push(x + 60); x += 190; }
-            x += 40;
-          } else if (tipo === 'sierra') {
-            const v = 0.016 + n * 0.0015;
-            S.push([x + 90, 205, 0, 58, v, 13], [x + 290, 205, 0, -58, v, 13]);
-            x += 380;
-          } else if (tipo === 'puente') sobreHueco(Array(n >= 5 ? 4 : 3).fill(296), tipo);
-          else if (tipo === 'esquiva') sobreHueco([290, 270, 290], tipo);
-          else sobreHueco(PERFIL, tipo);
-        }
-        x += 120;
-        acertijo(!facil && n % 2 ? 'orden' : 'suma');
-        if (n >= 3) { x += 120; if (n >= 5) { traps.push([x, 92]); x += 220; } acertijo(n % 2 ? 'suma' : 'orden'); }
-        const goalX = x + 260;
-        P.push([inicio, goalX + 900]);
+          },
+          trampa() { traps.push([x + 40, 92]); x += 230; traps.push([x, 92]); x += 130; },
+          puente() { sobreHueco(Array(n >= 5 ? 4 : 3).fill(296), 'puente'); },
+          fragil() { sobreHueco([262, 226, 262], 'puente'); },
+          esquiva() { sobreHueco([290, 270, 290], 'esquiva'); },
+          escalera() { sobreHueco([244, 188, 132, 188, 244]); },
+          zigzag() { sobreHueco([262, 200, 262, 200, 262]); },
+          flotante() { sobreHueco([262, 232, 262]); },
 
-        // Sitios despejados donde puede flotar un poder
-        const spots = [];
-        for (const [s, end] of P) {
-          for (let u = s + 100; u < Math.min(end - 100, goalX - 150); u += 30) {
-            if (u > 620
-              && !Lg.some(([a, , w]) => u > a - 110 && u < a + w + 110)
-              && !B.some(([a, , w]) => u > a - 210 && u < a + w + 210)
-              && !traps.some(([a, w]) => u > a - 40 && u < a + w + 40)
-              && !gates.some(q => Math.abs(q.x - u) < 80)
-              && !K.some(q => Math.abs(q + 13 - u) < 70)
-              && !S.some(q => Math.abs(q[0] - u) < 90)) spots.push(u);
+          // --- Solo en la carrera ---
+          turbo() { pads.push([x + 20, 90]); x += 230; suelo(120); pads.push([x + 60, 90]); x += 200; },
+          dobleRuta() { // por arriba es más rápido, pero hay que saber subir
+            Lg.push([x + 60, 222, 90], [x + 200, 152, 460]);
+            pads.push([x + 230, 90, 152]);
+            S.push([x + 330, 286, 90, 0, 0.02, 12]);
+            K.push([x + 500, FLOOR], [x + 590, FLOOR]);
+            x += 690;
+          },
+          trampolines() { // globos sobre el vacío
+            x += 20;
+            for (let j = 0; j < 4; j++) bounces.push([x + 55 + j * 95, 262 - (j % 2) * 24]);
+            suelo(395);
+          },
+          globitos() { // subir a la repisa y dejarse caer lejos
+            bounces.push([x + 60, 244], [x + 150, 196]);
+            Lg.push([x + 210, 130, 200]);
+            pads.push([x + 250, 90, 130]);
+            K.push([x + 260, FLOOR], [x + 380, FLOOR]);
+            x += 480;
+          },
+          atajo() { // el portal de arriba se salta todo lo de abajo
+            Lg.push([x + 60, 224, 84], [x + 190, 156, 110]);
+            const de = x + 262;
+            K.push([x + 380, FLOOR]);
+            S.push([x + 560, 286, 90, 0, 0.02, 12]);
+            x += 700;
+            suelo(90);
+            x += 60;
+            portals.push([de, 156, x]);
+            x += 40;
           }
+        };
+
+        let nombre;
+        let lista;
+        if (carrera) {
+          // Cada pista empieza distinto y no repite pieza hasta gastar las de su mapa
+          const T0 = TRACKS[m];
+          const primera = T0[n % T0.length];
+          const resto = bolsa(T0.filter(q => q !== primera));
+          lista = [primera, ...resto].slice(0, 8 + Math.floor(n / 3));
+          nombre = `Carrera ${n + 1}`;
+        } else {
+          nombre = ROUTES[m][n][0];
+          lista = ROUTES[m][n][1].split(' ');
         }
+        for (const pieza of lista) {
+          const desde = x;
+          RETOS[pieza]();
+          parts.push([pieza, desde, x]);
+          const libre = azar(130, 180);
+          spots.push(Math.round(x + libre / 2));
+          x += libre;
+        }
+        const goalX = x + 150;
+        P.push([inicio, goalX + 900]);
         return {
           flat: true,
+          name: nombre,
           worldW: goalX + 240,
           worldH: 420,
           spawn: [190, FLOOR],
@@ -1242,20 +1536,15 @@
           goalY: FLOOR,
           seg: P,
           p: P.map(([s, end]) => [s, FLOOR, end - s, 260]),
-          m: [],
-          k: K.map(s => [s, FLOOR]),
+          m: M,
+          k: K,
           s: S,
           b: B,
           l: Lg,
-          crumble,
-          shift,
-          stackHints,
-          traps,
-          vines,
-          springs,
-          gates,
-          buttons,
-          spots: carrera ? [] : spots
+          crumble, shift, blink, traps, vines, springs, fans, belts, drops, beams, stars, lifts, crates, portals, lights, chases, bounces, pads,
+          gates, buttons, parts,
+          spots: carrera ? [] : spots,
+          boxSpots: carrera ? spots : []
         };
       }
 
@@ -1264,10 +1553,13 @@
       MAPS.push(CLIMB_LEVELS);
       const RACE_MAPS = Array.from({ length: 8 }, (_, m) => Array.from({ length: 10 }, (_, i) => makeLevel(m, i, true)));
       let race = false;
-      let winner = -1;
       let count = 0;
       let boxes = [];
       let peels = [];
+      let order = [];  // quién va llegando a la meta en la carrera
+      let closeT = 0;  // lo que queda para que lleguen los demás
+      let cup = [];    // puntos acumulados de carrera en carrera
+      const CUP = [10, 7, 5, 4, 3, 2, 1, 1];
       const ICONS = { banana: '🍌', gancho: '🪝', turbo: '🚀', escudo: '🛡️', rayo: '⚡' };
       const useBtn = document.getElementById('use-btn');
       useBtn.onpointerdown = e => { e.preventDefault(); useBtn.setPointerCapture(e.pointerId); k.KeyE = 1; };
@@ -1292,7 +1584,23 @@
       let crumbleState = {};
       let shiftState = {};
       let trapState = {};
-      let snaps = []; // últimos estados del host, para mover a los demás con fluidez
+      let got = [];         // estrellas y llaves recogidas
+      let liftState = [];   // cuánto ha subido cada ascensor
+      let crates = [];
+      let chaseState = [];  // por dónde va lo que persigue: null = quieto, -1 = ya pasó
+      // Adelanto del invitado: mueve el juego al momento con sus teclas y, cuando llega lo que
+      // dice el host, vuelve a ese punto y repite lo que el host aún no había visto.
+      let ghost = false;      // estamos adelantando: se mueven las cosas, pero sin premios ni castigos
+      let replay = false;     // repitiendo pasos ya dibujados
+      let ghostInput = null;
+      let sentLog = [];       // mis teclas de cada paso: [número, teclas]
+      let ackBase = null;     // diferencia entre mis pasos y los del host
+      let stateAt = 0;
+      let skew = [];          // lo que falta por corregir en pantalla, para que nadie pegue saltos
+      let last = null;        // cómo estaba todo un paso antes, para dibujar los puntos intermedios
+      let hostTick = 0;
+      let slowKey = '';
+      let slowLeft = 0;
       let ping = 0;
       let netSeq = 0;
       let lastSeq = 0;
@@ -1310,7 +1618,7 @@
       // Suelo tal como está ahora: los huecos abiertos se recortan
       function floorSegs() {
         const L = LEVELS[lv];
-        if (!L.flat) return L.p;
+        if (!L.flat || !Object.keys(trapState).length) return L.p;
         let segs = L.seg.map(q => q.slice());
         L.traps.forEach(([a, w], i) => {
           if (!trapState[i] || trapState[i].t > 0) return;
@@ -1322,7 +1630,7 @@
       let pot = { sin: 0, largo: 0 };
       let ropeLen = 150;
       let note = ['', -999];
-      const say = text => { note = [text, T]; };
+      const say = text => { if (!ghost) note = [text, T]; };
       const PW_TIME = 900;    // 15 segundos
       const PW_Y = 98;        // solo se alcanza desde encima de otro y saltando los dos a la vez
       const COMBO = 12;       // margen (en pasos) para contar como "a la vez"
@@ -1355,28 +1663,48 @@
       function ledges() {
         const L = LEVELS[lv];
         if (!L.flat) return [];
-        return L.l.map(([u, v, w], idx) => {
+        const out = [];
+        L.l.forEach(([u, v, w], idx) => {
           const st = crumbleState[idx];
-          return [u + (shiftState[idx] ? shiftState[idx].offset : 0), v, w, idx, st ? st.phase : ''];
-        }).filter(q => q[4] !== 'gone');
+          if ((st && st.phase === 'gone') || !shown(L, idx)) return;
+          out.push([u + (shiftState[idx] ? shiftState[idx].offset : 0), v, w, idx, st ? st.phase : '']);
+        });
+        return out;
       }
+      // Plataformas fantasma: aparecen y desaparecen a ritmo fijo
+      const shown = (L, idx) => !L.blink[idx] || mod(T + L.blink[idx][2], L.blink[idx][0]) < L.blink[idx][1];
+      // Lo que se mueve y se pisa solo por encima: tablas y ascensores
+      const movers = L => L.m.map(m => mPos(m, T)).concat((L.lifts || []).map(([u, v, w], i) => [u, v - (liftState[i] || 0), w, 16]));
+      const DROP_Y = 58;
+      const dropY = q => { // null: ya cayó
+        const t = mod(T + q[2], q[1]);
+        const y = t < 50 ? DROP_Y : DROP_Y + 0.16 * (t - 50) ** 2;
+        return y > FLOOR - 12 ? null : y;
+      };
+      const beamT = q => mod(T + q[3], q[1]);
+      const LIGHT = [250, 150, 180]; // ciclo; verde hasta aquí; ámbar hasta aquí
+      const lightT = q => mod(T + q[2], LIGHT[0]);
 
       let camX = 0;
       let camY = 0;
-      const mPos = ([px, py, w, h, ax, ay, v], t) => [
-        px + ax * Math.sin(t * v),
-        py + ay * Math.sin(t * v),
+      const mPos = ([px, py, w, h, ax, ay, v, ph = 0], t) => [
+        px + ax * Math.sin(t * v + ph),
+        py + ay * Math.sin(t * v + ph),
         w,
         h
       ];
       const plats = () => {
         const L = LEVELS[lv];
-        const list = floorSegs().concat(L.m.map(m => mPos(m, T)));
-        return L.flat ? list.concat(ledges().map(([u, v, w]) => [u, v, w, 22]), L.b.map(([u, v, w]) => [u, v, w, 130])) : list;
+        const list = floorSegs().concat(movers(L));
+        return L.flat ? list.concat(ledges().map(([u, v, w]) => [u, v, w, 22]), L.b.map(([u, v, w, h = 130]) => [u, v, w, h]), crates.map(c => [c.x - 22, c.y - 22, 44, 44])) : list;
       };
       const saws = () => LEVELS[lv].s.map(([a, b, ax, ay, v, r]) => [a + ax * Math.sin(T * v), b + ay * Math.sin(T * v), r]);
       const hit = a =>
         LEVELS[lv].k.some(([sx, sy]) => a.x + 12 > sx && a.x - 12 < sx + 27 && a.y + 17 > sy - (LEVELS[lv].flat ? 13 : 22) && a.y - 12 < sy + 4) ||
+        (LEVELS[lv].flat && (
+          LEVELS[lv].drops.some(q => { const y = dropY(q); return y !== null && Math.hypot(a.x - q[0], a.y - y) < 25; })
+          || LEVELS[lv].beams.some(q => Math.abs(a.x - q[0]) < 14 && beamT(q) < q[2])
+          || chaseState.some((c, i) => c > 0 && a.x - 8 < c && a.x > LEVELS[lv].chases[i][0] - 200))) ||
         saws().some(([u, v, r]) => Math.hypot(a.x - u, a.y - v) < r + 13);
 
       const C = [
@@ -1477,7 +1805,7 @@
           VIEW_H = Math.min(960, VIEW_W / aspect);
         }
         cssScale = Math.min(cssW / VIEW_W, cssH / VIEW_H);
-        viewScale = Math.min(2, cssScale * (window.devicePixelRatio || 1));
+        viewScale = Math.min(sharp || 2, cssScale * (window.devicePixelRatio || 1));
         hudY = portrait || cssW < 640 ? 56 / cssScale : 0;
         const w = Math.round(VIEW_W * viewScale);
         const h = Math.round(VIEW_H * viewScale);
@@ -1543,7 +1871,7 @@
       function refreshStatus() {
         chatBox.classList.toggle('hidden', !netMode);
         if (netMode) {
-          statusMsg.textContent = `v5 · Sala ${roomCode} · Eres el Jugador ${mySlotIndex + 1}` +
+          statusMsg.textContent = `v6 · Sala ${roomCode} · Eres el Jugador ${mySlotIndex + 1}` +
             (IS_TOUCH ? '' : (soloInRoom() ? ` · ${keysOf(0)}` : ' · Muévete con A / D / W o con las flechas'));
         } else {
           statusMsg.textContent = IS_TOUCH ? '' :
@@ -1572,24 +1900,26 @@
         return rawInput(i);
       }
 
+      const NO_KEYS = { l: 0, r: 0, u: 0, o: 0 };
       function rawInput(i) {
+        if (ghost) return i === mySlotIndex ? ghostInput : (peerSlots[i] && peerSlots[i].input) || NO_KEYS;
         if (i === 0) return myInput();
         if (netMode && peerSlots[i]) {
           const slot = peerSlots[i];
-          if (performance.now() - slot.at > 700) return { l: 0, r: 0, u: 0 };
-          return slot.input;
+          if (performance.now() - slot.at > 700) return NO_KEYS;
+          // Un toque muy corto de saltar cuenta aunque ya haya llegado que la soltó
+          return slot.tap ? { ...slot.input, u: 1 } : slot.input;
         }
         const [, l, r, u] = C[i];
         return { l: k[l] ? 1 : 0, r: k[r] ? 1 : 0, u: k[u] ? 1 : 0, o: k[['KeyS', 'ArrowDown', 'KeyK', 'KeyG', 'Numpad5', 'KeyB', 'KeyV', 'KeyM'][i]] ? 1 : 0 };
       }
 
-      function sendInput() {
+      function sendInput(inp = myInput()) {
         if (!netMode || isHost || !hostConn || !hostConn.open) return;
-        const inp = myInput();
         const msg = `${inp.l},${inp.r},${inp.u},${inp.o}`;
         const changed = msg !== lastSentInput;
-        const data = { type: 'input', ...inp, n: ++inSeq };
-        if (fastOpen(hostConn) && netTick % 2 === 0) hostConn.fast.send(JSON.stringify(data));
+        const data = { type: 'input', ...inp, n: inSeq };
+        if (fastOpen(hostConn) && (changed || netTick % 3 === 0)) hostConn.fast.send(JSON.stringify(data));
         const held = inp.l || inp.r || inp.u || inp.o;
         if (changed || (held && !fastOpen(hostConn) && netTick % 12 === 0)) hostConn.send(data);
         lastSentInput = msg;
@@ -1599,18 +1929,22 @@
         if (!netMode || isHost || !hostConn || !hostConn.open) return;
         // Sin nombre propio, el host mantiene el "Jugador N" que le tocó
         const name = (playerName || '').trim();
-        hostConn.send({ type: 'profile', name: name === 'Jugador 1' ? '' : name, skin: skinPicked ? mySkin : null });
+        hostConn.send({ type: 'profile', v: VERSION, name: name === 'Jugador 1' ? '' : name, skin: skinPicked ? mySkin : null });
       }
 
       function hideOverlay() {
         gameoverOverlay.classList.add('hidden');
       }
 
+      const nameOf = i => (netMode && peerSlots[i] && peerSlots[i].name) || (i === 0 && (playerName || '').trim()) || `Jugador ${i + 1}`;
+
       function showEnd() {
         if (!gameoverOverlay.classList.contains('hidden')) return;
-        const champ = (netMode && peerSlots[winner] && peerSlots[winner].name) || (winner === 0 && (playerName || '').trim()) || `Jugador ${winner + 1}`;
-        overlayTitle.textContent = race ? `¡Ganó ${champ}!` : won ? '¡Lo lograron juntos!' : 'Se acabaron las vidas';
-        overlayDesc.textContent = race ? 'Llegó primero a la bandera.' : won
+        overlayTitle.textContent = race ? `¡Ganó ${nameOf(order[0])}!` : won ? '¡Lo lograron juntos!' : 'Se acabaron las vidas';
+        overlayDesc.style.whiteSpace = 'pre-line';
+        overlayDesc.textContent = race
+          ? order.map((i, pos) => `${pos + 1}.º ${nameOf(i)} · +${CUP[pos]} · total ${cup[i] || 0}`).join('\n')
+          : won
           ? `Completaron los ${LEVELS.length} niveles de ${MAP_META[map].name}.`
           : 'Reinicien el nivel para intentarlo otra vez.';
         btnOverlayReset.textContent = race ? 'Siguiente carrera' : won ? 'Jugar otra vez' : 'Reiniciar nivel';
@@ -1618,24 +1952,32 @@
         drawEndArt();
       }
 
-      function reset() {
-        const L = LEVELS[lv];
-        fail = 0;
-        winner = -1;
-        count = race ? 180 : 0;
-        useBtn.classList.toggle('hidden', !race);
-        peels = [];
-        boxes = [];
-        if (race) for (const [u, v] of LEVELS[lv].seg || []) {
-          const bx = Math.round((u + v) / 2);
-          if (v - u > 100 && bx > 500 && bx < LEVELS[lv].goalX - 200 && (!boxes.length || bx - boxes[boxes.length - 1].x > 600)) boxes.push({ x: bx, t: 0 });
-        }
-        R = [];
+      // Deja las piezas del nivel como al principio
+      function clearLevel(L) {
         crumbleState = {};
         shiftState = {};
         trapState = {};
         gateState = (L.gates || []).map(() => ({ open: false, openAmt: 0 }));
         btnState = (L.buttons || []).map(() => 0);
+        got = (L.stars || []).map(() => 0);
+        liftState = (L.lifts || []).map(() => 0);
+        crates = (L.crates || []).map(q => ({ x: q.x, y: FLOOR - 22, vy: 0, s: 0 }));
+        chaseState = (L.chases || []).map(() => null);
+      }
+
+      function reset() {
+        const L = LEVELS[lv];
+        fail = 0;
+        count = race ? 180 : 0;
+        useBtn.classList.toggle('hidden', !race);
+        peels = [];
+        boxes = [];
+        if (race) boxes = L.boxSpots.filter((_, i) => i % 2 === 0).map(u => ({ x: u, t: 0 }));
+        R = [];
+        clearLevel(L);
+        order = [];
+        closeT = 0;
+        last = null;
         pot = { sin: 0, largo: 0 };
         ropeLen = 150;
         inv = 0;
@@ -1643,7 +1985,7 @@
         note = ['', -999];
         // Poca comida, y casi toda chatarra
         food = L.flat
-          ? L.l.slice(1).filter(() => Math.random() < 0.14).map(([s, v, w]) => [s + w / 2, v - 10])
+          ? L.l.filter((_, i) => !L.blink[i] && Math.random() < 0.14).map(([s, v, w]) => [s + w / 2, v - 10])
           : L.p.filter(([px, py, w]) => w >= 120 && Math.random() < 0.3
             && Math.abs(px + w * 0.75 - L.goalX) > 70 && !L.k.some(([qx, qy]) => Math.abs(qy - py) < 25 && Math.abs(qx + 13 - px - w * 0.75) < 45))
             .map(([px, py, w]) => [px + w * 0.75, py - 11]);
@@ -1784,6 +2126,7 @@
 
       function chooseLevel(m, l) {
         setLevel(m, l);
+        cup = [];
         won = gameOver = false;
         lives = MAX_TRIES;
         syncMapPicker();
@@ -2126,12 +2469,12 @@
         r.close = () => { clearInterval(beat); close(); };
         let lastState = 0;
         r.toAll = msg => {
-          if (msg.type === 'state') {
-            if (performance.now() - lastState < 60) return;
+          if (msg.type === 'st') {
+            if (performance.now() - lastState < 40) return;
             lastState = performance.now();
           }
           new Set([...conns.values()].filter(c => c.open).map(c => c.link))
-            .forEach(link => r.send(link, { m: msg }, msg.type === 'state'));
+            .forEach(link => r.send(link, { m: msg }, msg.type === 'st'));
         };
         return r;
       }
@@ -2216,23 +2559,169 @@
           : (gameRunning ? 'Volver a la partida' : 'Esperando al host...');
       }
 
+      // ---- ESTADO DE LA PARTIDA POR LA RED ----
+      // Se manda lo justo: posiciones en cada envío y lo demás solo cuando cambia
+      const r2 = v => Math.round(v * 100) / 100;
+      const EXTRA = { f: 0, jump: 0, slow: 0, dir: 1, item: null, turbo: 0, shield: 0, slip: 0, hook: 0, target: 0, pulled: 0, inv: 0 };
+      const keyBits = q => q.l | q.r << 1 | q.u << 2 | q.o << 3;
+      const levelKey = () => (race ? 1000 : 0) + map * 100 + lv;
+
+      function packState() {
+        const slow = {
+          race, map, lv, food: food.map(q => q.map(Math.round)), lives, pw: pw.map(q => [Math.round(q[0]), q[1], q[2]]), note, gameOver, won,
+          boxes: boxes.map(q => [q.x, q.t ? 1 : 0]), order, cup, got
+        };
+        const key = JSON.stringify(slow);
+        if (key !== slowKey) {
+          slowKey = key;
+          slowLeft = 5; // repetido, por si se pierde alguno
+        }
+        const seq = ++netSeq;
+        const out = {
+          type: 'st', seq, ts: Math.round(performance.now()), k: levelKey(), T,
+          p: p.map((a, i) => {
+            const e = {};
+            for (const q in EXTRA) if (a[q] !== undefined && a[q] !== EXTRA[q]) e[q] = a[q];
+            for (const q of ['jt', 'combo', 'onT']) if (T - a[q] < 100) e[q] = a[q];
+            if (e.onT !== undefined) e.on = a.on;
+            const sep = Object.keys(a.sep || {}).reduce((m, j) => m | 1 << j, 0);
+            if (sep) e.sep = sep;
+            const slot = peerSlots[i];
+            // Hasta qué paso del invitado llega este estado
+            const seen = i && slot && slot.n ? slot.n + hostTick - slot.tick - 1 : 0;
+            const row = [r2(a.x), r2(a.y), r2(a.vx), r2(a.vy), (a.g ? 1 : 0) | (a.done ? 2 : 0) | (a.climb ? 4 : 0), keyBits(rawInput(i)), seen];
+            if (Object.keys(e).length) row.push(e);
+            return row;
+          }),
+          g: gateState.map(q => [r2(q.openAmt), q.open ? 1 : 0, ...(q.done || [])]),
+          c: Object.entries(crumbleState).map(([i, q]) => [+i, q.phase === 'gone' ? 1 : 0, q.timer]),
+          h: Object.entries(shiftState).filter(([, q]) => q.on).map(([i, q]) => [+i, r2(q.offset)]),
+          t: Object.entries(trapState).map(([i, q]) => [+i, q.t, q.open]),
+          w: [fail, inv, count, closeT, r2(ropeLen), pot.sin, pot.largo, syncState.locked ? 1 : 0, syncState.dir],
+          e: peels.map(q => [Math.round(q.x), Math.round(q.y)]),
+          i: liftState.map(r2),
+          b: crates.map(q => [r2(q.x), r2(q.y), r2(q.vy), q.s]),
+          z: chaseState.map(q => q === null ? null : r2(q))
+        };
+        for (const q of ['g', 'c', 'h', 't', 'e', 'i', 'b', 'z']) if (!out[q].length) delete out[q];
+        if (slowLeft > 0 || seq % 10 === 0) {
+          slowLeft--;
+          out.s = slow;
+        }
+        return out;
+      }
+
+      function takeState(d) {
+        const s = d.s;
+        if (!s && d.k !== levelKey()) return; // cambió el nivel y falta esa parte: llega en el siguiente
+        lastSeq = d.seq;
+        const jump = d.k !== levelKey() || p.length !== d.p.length || !stateAt;
+        const before = p.map((a, i) => drawn(i));
+        if (s) {
+          if (jump) {
+            race = s.race;
+            setLevel(s.map, s.lv);
+            clearLevel(LEVELS[lv]);
+          }
+          ({ lives, pw, note, gameOver, won, order, cup, got } = s);
+          food = s.food;
+          boxes = s.boxes.map(([u, t]) => ({ x: u, t }));
+          useBtn.classList.toggle('hidden', !race);
+        }
+        T = d.T;
+        stateAt = performance.now();
+        p = d.p.map(([u, v, vx, vy, flags, keys, , e = {}], i) => {
+          const a = { ...makePlayer(u, v, !!(flags & 1)), ...EXTRA, vx, vy, done: !!(flags & 2), climb: !!(flags & 4), ...e };
+          a.sep = {};
+          for (let j = 0; j < d.p.length; j++) if (e.sep >> j & 1) a.sep[j] = true;
+          if (peerSlots[i]) peerSlots[i].input = { l: keys & 1, r: keys >> 1 & 1, u: keys >> 2 & 1, o: keys >> 3 & 1 };
+          return a;
+        });
+        gateState = (d.g || []).map(([openAmt, open, ...done]) => ({ openAmt, open: !!open, done }));
+        crumbleState = Object.fromEntries((d.c || []).map(([i, gone, timer]) => [i, { phase: gone ? 'gone' : 'shake', timer }]));
+        shiftState = Object.fromEntries((d.h || []).map(([i, offset]) => [i, { on: true, offset }]));
+        trapState = Object.fromEntries((d.t || []).map(([i, t, open]) => [i, { t, open }]));
+        peels = (d.e || []).map(([u, v]) => ({ x: u, y: v }));
+        liftState = d.i || [];
+        crates = (d.b || []).map(([u, v, vy, k]) => ({ x: u, y: v, vy, s: k }));
+        chaseState = d.z || [];
+        let locked;
+        [fail, inv, count, closeT, ropeLen, pot.sin, pot.largo, locked, syncState.dir] = d.w;
+        syncState.locked = !!locked;
+
+        // Pasos míos que el host todavía no conocía
+        const seen = d.p[mySlotIndex] ? d.p[mySlotIndex][6] : 0;
+        if (seen) {
+          const raw = seen - T;
+          ackBase = ackBase === null || jump || Math.abs(raw - ackBase) > 12 ? raw : ackBase + (raw - ackBase) * 0.1;
+        }
+        const late = ackBase === null ? 0 : Math.max(0, Math.min(50, inSeq - Math.round(T + ackBase)));
+        if (late) {
+          replay = true;
+          sentLog.slice(-late).forEach(([, inp]) => foresee(inp));
+          replay = false;
+        }
+        skew = p.map((a, i) => {
+          const q = before[i];
+          if (jump || !q || Math.hypot(q.x - a.x, q.y - a.y) > 140) return [0, 0];
+          return [q.x - a.x, q.y - a.y];
+        });
+        if (jump) {
+          R = [];
+          last = null;
+          [camX, camY] = computeTargetCam();
+        }
+        if (gameOver || won) showEnd();
+        else hideOverlay();
+      }
+
+      // Un paso adelantado con mis teclas; los demás siguen con la última que se les conoce
+      function foresee(inp) {
+        if (won || gameOver) return;
+        ghost = true;
+        ghostInput = inp;
+        try { advance(); } finally { ghost = false; }
+      }
+
+      const drawn = i => ({ x: p[i].x + (skew[i] ? skew[i][0] : 0), y: p[i].y + (skew[i] ? skew[i][1] : 0) });
+
+      function guestStep() {
+        const inp = myInput();
+        inSeq++;
+        netTick++;
+        sentLog.push([inSeq, inp]);
+        if (sentLog.length > 60) sentLog.shift();
+        sendInput(inp);
+        if (netTick % 60 === 1 && hostConn && hostConn.open) {
+          const msg = { type: 'ping', t: performance.now() };
+          if (fastOpen(hostConn)) hostConn.fast.send(JSON.stringify(msg));
+          else hostConn.send(msg);
+        }
+        // Sin noticias del host no se inventa la partida
+        if (stateAt && performance.now() - stateAt < 700) foresee(inp);
+        skew.forEach(q => {
+          q[0] *= 0.86;
+          q[1] *= 0.8;
+        });
+      }
+
       let relayTx = 0;
       let stateCount = 0;
       const behind = c => c.rtt !== undefined && (c.rtt - c.minRtt > 200 || performance.now() - c.ackAt > 1000);
       function broadcast(msg) {
         const now = performance.now();
-        const isState = msg.type === 'state';
+        const isState = msg.type === 'st';
         guestConns.forEach(c => {
           if (isState && c && !c.relay) {
             if (behind(c) && now - c.lastTx < 250) return;
             c.lastTx = now;
           }
-          if (c && msg.type === 'state' && fastOpen(c)) {
+          if (c && msg.type === 'st' && fastOpen(c)) {
             if (c.fast.bufferedAmount < 4000) c.fast.send(JSON.stringify(msg));
             return;
           }
           // Si la red del invitado va atrasada se salta este estado: no se hace cola
-          if (c && c.open && !c.relay && !(msg.type === 'state' && c.dataChannel && c.dataChannel.bufferedAmount > 4000)) c.send(msg);
+          if (c && c.open && !c.relay && !(msg.type === 'st' && c.dataChannel && c.dataChannel.bufferedAmount > 4000)) c.send(msg);
         });
         if (isState && guestConns.some(c => c.relay && behind(c)) && now - relayTx < 250) return;
         if (isState) relayTx = now;
@@ -2342,6 +2831,7 @@
             const slot = peerSlots.find(s => s.id === conn.peer);
             if (!slot || !data) return;
             if (data.type === 'profile') {
+              if (data.v !== VERSION) conn.send({ type: 'chat', name: 'Aviso', text: 'Tienes la versión vieja: recarga la página (F5) y vuelve a entrar' });
               if (data.name) slot.name = String(data.name).slice(0, 16);
               if (Number.isInteger(data.skin) && A[data.skin]) slot.skin = data.skin;
               broadcastLobby();
@@ -2359,7 +2849,9 @@
               if (data.n <= slot.n) return;
               slot.n = data.n;
               slot.at = performance.now();
+              slot.tick = hostTick;
               slot.input = { l: data.l ? 1 : 0, r: data.r ? 1 : 0, u: data.u ? 1 : 0, o: data.o ? 1 : 0 };
+              if (data.u) slot.tap = true;
               if (data.o) slot.use = true;
             } else if (data.type === 'reset') {
               restartLevel();
@@ -2373,7 +2865,9 @@
             if (!inMenu && idx > 0 && p.length > 2) {
               p.splice(idx, 1);
               safe.splice(idx, 1);
-              p.forEach(a => { a.on = -1; });
+              p.forEach(a => { a.on = -1; a.sep = {}; });
+              cup.splice(idx, 1);
+              order = order.filter(i => i !== idx).map(i => (i > idx ? i - 1 : i));
               R = [];
             }
             broadcastLobby();
@@ -2445,7 +2939,9 @@
             openFast(conn);
             lastSeq = 0;
             ping = 0;
-            snaps = [];
+            stateAt = 0;
+            ackBase = null;
+            sentLog = [];
             myNetId = conn.relay ? conn.peer : me.id;
             // Se queda un solo camino abierto
             if (conn.relay) {
@@ -2499,55 +2995,16 @@
             } else if (data.type === 'pong') {
               const ms = performance.now() - data.t;
               ping = ping ? ping * 0.7 + ms * 0.3 : ms;
-            } else if (data.type === 'state') {
+            } else if (data.type === 'st') {
               if (data.seq <= lastSeq) return; // llegó tarde
-              lastSeq = data.seq;
               if (stateCount++ % 3 === 0) {
                 const ack = { type: 'ack', ts: data.ts };
                 if (fastOpen(hostConn)) hostConn.fast.send(JSON.stringify(ack));
                 else hostConn.send(ack);
               }
-              const jump = map !== data.map || lv !== data.lv || race !== data.race || !p[0] || Math.abs(p[0].x - data.p[0].x) > 300;
-              if (map !== data.map || lv !== data.lv || race !== data.race) { race = data.race; setLevel(data.map, data.lv); }
-              winner = data.winner;
-              count = data.count;
-              boxes = data.boxes;
-              peels = data.peels;
-              useBtn.classList.toggle('hidden', !race);
-              T = data.T;
-              const now = performance.now();
-              if (jump) snaps = [];
-              snaps.push({ at: now, p: data.p.map(a => [a.x, a.y]) });
-              if (snaps.length > 30) snaps.shift();
-              data.p.forEach((a, i) => {
-                const b = p[i];
-                if (!b || jump) return;
-                a.x = b.x;
-                a.y = b.y;
-              });
-              p = data.p;
-              if (jump) {
-                R = [];
-                [camX, camY] = computeTargetCam();
-              }
-              food = data.food;
-              fail = data.fail;
-              lives = data.lives;
-              inv = data.inv;
-              pw = data.pw;
-              pot = data.pot;
-              ropeLen = data.ropeLen;
-              note = data.note;
-              gateState = data.gateState;
-              btnState = data.btnState;
-              crumbleState = data.crumbleState;
-              shiftState = data.shiftState;
-              trapState = data.trapState;
-              gameOver = data.gameOver;
-              won = data.won;
-              syncState = data.syncState;
-              if (gameOver || won) showEnd();
-              else hideOverlay();
+              takeState(data);
+            } else if (data.type === 'state') {
+              setBanner('Quien creó la sala tiene la versión vieja: que recargue la página (F5)');
             }
           });
           conn.on('close', () => {
@@ -2655,7 +3112,12 @@
 
       function solidFlat(a) {
         const L = LEVELS[lv];
-        for (const [u, v, w, idx] of ledges()) {
+        for (let idx = 0; idx < L.l.length; idx++) {
+          const [u0, v, w] = L.l[idx];
+          if (a.x < u0 - 30 || a.x > u0 + w + 30) continue;
+          const st = crumbleState[idx];
+          if ((st && st.phase === 'gone') || !shown(L, idx)) continue;
+          const u = u0 + (shiftState[idx] ? shiftState[idx].offset : 0);
           if (a.x + 12 > u && a.x - 12 < u + w && a.y + 17 >= v && a.y - 20 < v + 18) {
             if (a.py + 17 <= v + 4 && a.vy >= 0) {
               a.y = v - 17;
@@ -2671,23 +3133,52 @@
             }
           }
         }
-        for (const [u, v, w] of L.b) {
-          if (a.x + 15 > u && a.x - 15 < u + w && a.y + 17 > v && a.y - 17 < v + 130) {
+        for (const [u, v, w, h = 130] of L.b) {
+          if (a.x + 15 > u && a.x - 15 < u + w && a.y + 17 > v && a.y - 17 < v + h) {
             if (a.py + 17 <= v + 2) {
               a.y = v - 17;
               if (a.vy > 0) a.vy = 0;
               a.g = true;
+            } else if (a.py - 17 >= v + h - 2) { // techo de una cueva
+              a.y = v + h + 17;
+              if (a.vy < 0) a.vy = 0;
             } else {
               a.x = a.px < u + w / 2 ? u - 15 : u + w + 15;
               a.vx = 0;
             }
           }
         }
+        for (const [u, v, w] of movers(L)) {
+          if (a.vy >= 0 && a.x + 12 > u && a.x - 12 < u + w && a.y + 17 >= v && a.py + 17 <= v + 8) {
+            a.y = v - 17;
+            a.vy = 0;
+            a.g = true;
+          }
+        }
+        crates.forEach((c, i) => {
+          if (a.x + 12 <= c.x - 22 || a.x - 12 >= c.x + 22 || a.y + 17 <= c.y - 22 || a.y - 17 >= c.y + 22) return;
+          if (a.py + 17 <= c.y - 18) {
+            a.y = c.y - 39;
+            if (a.vy > 0) a.vy = 0;
+            a.g = true;
+            return;
+          }
+          const side = a.px < c.x ? 1 : -1;
+          const { min, max, pit } = L.crates[i];
+          // Desde el suelo se empuja; una vez en el pozo ya no se mueve
+          if (!c.s && c.y <= FLOOR - 21 && a.y + 17 > FLOOR - 4) {
+            const over = side > 0 ? a.x + 34 - c.x : c.x - a.x + 34;
+            c.x = Math.max(min, Math.min(pit ? pit - 90 : max, c.x + side * Math.min(over, 1.9)));
+          }
+          a.x = c.x - side * 34;
+          a.vx = side * Math.min(Math.abs(a.vx), 1.9);
+        });
         L.gates.forEach((gt, i) => {
           const up = gateState[i] ? gateState[i].openAmt : 0;
           if (up >= gt.h - 24) return;
           const top = gt.y - up;
-          if (a.x + 13 > gt.x && a.x - 13 < gt.x + gt.w && a.y + 17 > top && a.y - 17 < top + gt.h) {
+          // Cerrada no se puede pasar tampoco por encima
+          if (a.x + 13 > gt.x && a.x - 13 < gt.x + gt.w && (a.y + 17 > top || up < 20) && a.y - 17 < top + gt.h) {
             a.x = a.px < gt.x + gt.w / 2 ? gt.x - 13 : gt.x + gt.w + 13;
             a.vx = 0;
           }
@@ -2715,6 +3206,9 @@
 
       const presses = (a, bt) => Math.abs(a.x - bt.x) < (bt.w || 22) && Math.abs(a.y + 17 - bt.y) < 16;
 
+      // Está encima de la plataforma, o de alguien que está encima
+      const rides = (a, u, w, top) => a.g && a.x + 12 > u && a.x - 12 < u + w && a.y + 17 < top + 5 && a.y + 17 > top - 70;
+
       function stepWorld(L) {
         if (!L.flat) return;
         L.traps.forEach(([u, w], i) => {
@@ -2724,11 +3218,49 @@
           } else if (st.t > 0) st.t--;
           else if (--st.open <= 0 && !p.some(a => a.x > u - 16 && a.x < u + w + 16 && a.y + 17 > FLOOR + 2)) delete trapState[i];
         });
+        // Ascensor: sube cuando están todos y baja cuando se queda vacío
+        L.lifts.forEach(([u, v, w, high], i) => {
+          const top = v - liftState[i];
+          const on = p.filter(a => rides(a, u, w, top));
+          // Con mucha gente no caben todos: sube con cuatro y vuelve a por el resto
+          const late = p.some(a => !on.includes(a) && a.x < u + w + 12);
+          const next = on.length && (!late || on.length > 3) ? Math.min(high, liftState[i] + 1.7) : on.length ? liftState[i] : Math.max(0, liftState[i] - 2.5);
+          on.forEach(a => { a.y -= next - liftState[i]; });
+          liftState[i] = next;
+        });
+        // Las cajas que llegan al pozo caen y hacen de puente
+        crates.forEach((c, i) => {
+          const { pit } = L.crates[i];
+          if (c.s || !pit || c.x < pit - 92) return;
+          c.x = Math.min(pit, c.x + 3);
+          c.vy += 0.5;
+          c.y = Math.min(FLOOR + 26, c.y + c.vy);
+          if (c.x === pit && c.y === FLOOR + 26) c.s = 1;
+        });
+        L.chases.forEach(([from, to, v], i) => {
+          const c = chaseState[i];
+          if (c === null) {
+            if (Math.min(...p.map(a => a.x)) > from + 60) chaseState[i] = from - 200;
+          } else if (c !== -1) chaseState[i] = c + v > to ? -1 : c + v;
+        });
+        if (!race) {
+          for (const [from, y, to] of L.portals) {
+            if (!p.every(a => Math.abs(a.x - from) < 34 + p.length * 6 && a.y > y - 130)) continue;
+            p.forEach((a, i) => Object.assign(a, { x: to + i * 6, px: to + i * 6, vx: 0 }));
+            R = [];
+          }
+        }
         L.gates.forEach((gt, i) => {
           const gs = gateState[i];
           const mine = L.buttons.filter(bt => bt.gateIdx === i);
-          const on = bt => p.some(a => presses(a, bt));
-          if (gt.mode === 'hold') {
+          const on = bt => p.some(a => presses(a, bt)) || crates.some(c => Math.abs(c.x - bt.x) < 24);
+          if (gt.mode === 'stars') {
+            if (!gs.open && L.stars.every((q, j) => q[2] !== i || got[j])) {
+              gs.open = true;
+              say('¡Puerta abierta!');
+            }
+            gs.openAmt += ((gs.open ? gt.maxOpen : 0) - gs.openAmt) * 0.09;
+          } else if (gt.mode === 'hold') {
             gs.open = mine.some(on);
             if (gs.open) gs.openAmt += (gt.maxOpen - gs.openAmt) * 0.16;
             else gs.openAmt = Math.max(0, gs.openAmt - 18); // al soltar el botón cae rápido
@@ -2758,8 +3290,8 @@
             gs.openAmt += ((gs.open ? gt.maxOpen : 0) - gs.openAmt) * 0.09;
           }
         });
-        L.buttons.forEach((bt, i) => {
-          const down = p.some(a => presses(a, bt)) || (L.gates[bt.gateIdx].mode !== 'hold' && gateState[bt.gateIdx].open);
+        if (!replay) L.buttons.forEach((bt, i) => {
+          const down = p.some(a => presses(a, bt)) || crates.some(c => Math.abs(c.x - bt.x) < 24) || (L.gates[bt.gateIdx].mode !== 'hold' && gateState[bt.gateIdx].open);
           const g = gateState[bt.gateIdx];
           const ok = g.done && g.done.includes(L.buttons.filter(q => q.gateIdx === bt.gateIdx).indexOf(bt));
           btnState[i] += ((down || ok ? 1 : 0) - btnState[i]) * 0.28;
@@ -2774,7 +3306,7 @@
           const st = shiftState[idx] || (shiftState[idx] = { on: false, offset: 0 });
           const [u, v, w] = L.l[idx];
           if (!st.on && !fail) {
-            st.on = p.some(a => !a.g && a.vy > 0 && a.x > u - 10 && a.x < u + w + 10 && a.y + 17 < v && a.y + 17 > v - 85);
+            if (!race || !ghost) st.on = p.some(a => !a.g && a.vy > 0 && a.x > u - 10 && a.x < u + w + 10 && a.y + 17 < v && a.y + 17 > v - 85);
           }
           if (st.on) st.offset += (dx - st.offset) * 0.25;
         }
@@ -2818,9 +3350,25 @@
         }
       }
 
+      // Estrellas y llaves
+      function collect(L) {
+        L.stars.forEach(([u, v], j) => {
+          if (!got[j] && p.some(a => Math.abs(a.x - u) < 27 && Math.abs(a.y - v) < 32)) got[j] = 1;
+        });
+      }
+
+      // Con la luz en rojo no se toca nada (hay un ratito de margen)
+      const movedOnRed = (a, i, q) => {
+        if (a.x < q[0] || a.x > q[0] + q[1] || lightT(q) < LIGHT[2] + 22) return false;
+        const inp = rawInput(i);
+        return !!(inp.l || inp.r || inp.u);
+      };
+      const sendBack = (a, u) => Object.assign(a, { x: u, px: u, y: FLOOR - 17, py: FLOOR - 17, vx: 0, vy: 0 });
+
       function markSafe(L) {
         if (inv > 0) return;
-        const spots = (L.flat && L.traps.some(([u, w]) => p.some(a => a.x > u - 30 && a.x < u + w + 30)) ? [] : L.p).concat(ledges().filter(q => !L.crumble.includes(q[3]))); // nunca sobre un piso frágil
+        if (L.flat && L.chases.some(([from, to], i) => chaseState[i] !== -1 && p.some(a => a.x > from + 40 && a.x < to))) return;
+        const spots = (L.flat ? L.b.map(([u, v, w]) => [u, v, w]) : []).concat(L.flat && L.traps.some(([u, w]) => p.some(a => a.x > u - 30 && a.x < u + w + 30)) ? [] : L.p, ledges().filter(q => !L.crumble.includes(q[3]) && !L.blink[q[3]])); // nunca sobre un piso que se va
         if (p.every(a => a.g && spots.some(([s, v, w]) => Math.abs(a.y + 17 - v) < 1 && a.x > s + 15 && a.x < s + w - 15))) {
           safe = p.map(a => [a.x, a.y]);
         }
@@ -2830,6 +3378,7 @@
         inv = 100;
         crumbleState = {};
         trapState = {};
+        chaseState = chaseState.map(c => (c === -1 ? -1 : null));
         p.forEach((a, i) => {
           const [sx, sy] = safe[i] || safe[0];
           Object.assign(a, { x: sx, y: sy, px: sx, py: sy, vx: 0, vy: 0, g: true, on: -1, done: false });
@@ -2842,14 +3391,14 @@
 
       // Si alguien se quedó al otro lado del muro sin nadie arriba, vuelven a juntarse
       function checkWall(L) {
-        const wall = (L.b || []).find(([q, v, w]) => p.some(a => a.x < q && a.x > q - 400) && p.some(a => a.x > q + w && a.x < q + w + 400)
-          && p.every(a => a.y > v - 10 && a.y < v + 130 && (a.x < q || a.x > q + w)));
+        const wall = (L.b || []).find(([q, v, w, h = 130]) => (h === 130 || h > 160) && h < 200 && p.some(a => a.x < q && a.x > q - 400) && p.some(a => a.x > q + w && a.x < q + w + 400)
+          && p.every(a => a.y > v - 10 && a.y < FLOOR + 10 && (a.x < q || a.x > q + w)));
         stuck = wall ? stuck + 1 : 0;
         if (stuck <= 300) return;
         const [q, v, w] = wall;
         p.filter(a => a.x > q + w).forEach((a, i) => {
           const nx = q - 50 - i * 35;
-          Object.assign(a, { x: nx, px: nx, y: v + 113, py: v + 113, vx: 0, vy: 0 });
+          Object.assign(a, { x: nx, px: nx, y: FLOOR - 17, py: FLOOR - 17, vx: 0, vy: 0 });
         });
         R = [];
         stuck = 0;
@@ -2948,7 +3497,7 @@
         const inp = rawInput(i);
         if (inp.r !== inp.l) a.dir = a.slip > 0 ? a.dir : inp.r ? 1 : -1;
         const slot = netMode && peerSlots[i];
-        if (a.item && ((inp.o && !a.prevO) || (slot && slot.use))) usePower(a);
+        if (!ghost && a.item && ((inp.o && !a.prevO) || (slot && slot.use))) usePower(a);
         if (slot) slot.use = false;
         a.prevO = inp.o;
         for (const key of ['turbo', 'shield', 'slip', 'slow', 'hook', 'pulled']) if (a[key] > 0) a[key]--;
@@ -2958,7 +3507,7 @@
           solid(a);
         }
         for (const box of boxes) {
-          if (!a.item && !box.t && Math.abs(a.x - box.x) < 26 && Math.abs(a.y - (FLOOR - 92)) < 28) {
+          if (!ghost && !a.item && !box.t && Math.abs(a.x - box.x) < 26 && Math.abs(a.y - (FLOOR - 92)) < 28) {
             a.item = Object.keys(ICONS)[Math.floor(Math.random() * 5)];
             box.t = 240;
           }
@@ -2991,7 +3540,16 @@
       function stepRace(L, worldMaxY) {
         boxes.forEach(box => { if (box.t > 0) box.t--; });
         p.forEach(raceEffects);
-        const spots = L.p.concat(ledges().filter(q => !L.crumble.includes(q[3])));
+        if (ghost) return;
+        for (const q of L.lights) p.forEach((a, i) => { if (movedOnRed(a, i, q)) sendBack(a, q[0] - 24); });
+        const spots = L.p.concat(L.b.map(([u, v, w]) => [u, v, w]), ledges().filter(q => !L.crumble.includes(q[3]) && !L.blink[q[3]]));
+        // Jugando en la misma pantalla, quien se queda muy atrás alcanza al primero
+        if (!netMode) {
+          const first = p.reduce((q, a) => (a.x > q.x ? a : q));
+          p.forEach(a => {
+            if (a.x < camX - 50 && first.safe[0] > a.x + 200) Object.assign(a, { x: first.safe[0], y: first.safe[1], px: first.safe[0], py: first.safe[1], vx: 0, vy: 0, inv: 60 });
+          });
+        }
         p.forEach((a, i) => {
           if (a.inv > 0) a.inv--;
           const trap = L.flat && L.traps.some(([u, w]) => a.x > u - 30 && a.x < u + w + 30);
@@ -3007,68 +3565,89 @@
             }
             return true;
           });
-          if (winner < 0 && Math.abs(a.x - L.goalX) < 55 && a.y < L.goalY && a.y > L.goalY - 120) {
+          if (!a.done && a.x > L.goalX - 40) {
             a.done = true;
-            winner = i;
-            won = true;
-            showEnd();
+            order.push(i);
+            if (order.length === 1) {
+              closeT = 900;
+              say(p.length > 2 ? '¡Ya hay ganador! Quedan 15 segundos' : '¡Ya hay ganador!');
+            }
+          }
+          if (a.x > L.goalX + 70) {
+            a.x = L.goalX + 70;
+            a.vx = 0;
           }
         });
+        if (closeT > 0) closeT--;
+        if (order.length && (order.length >= p.length - 1 || !closeT)) {
+          // El resto queda según por dónde iba
+          const rest = p.map((_, i) => i).filter(i => !order.includes(i)).sort((q, w) => p[w].x - p[q].x);
+          order = order.concat(rest);
+          order.forEach((i, pos) => { cup[i] = (cup[i] || 0) + CUP[pos]; });
+          won = true;
+          showEnd();
+        }
       }
 
       function gadgets(a, i) {
         const L = LEVELS[lv];
         if (!L.vines) return;
         if (a.g && a.y + 17 >= FLOOR - 1 && L.springs.some(u => Math.abs(a.x - u) < 20)) {
-          a.vy = -15;
+          a.vy = map === 5 ? -12 : -15;
           a.g = false;
         }
-        if (inputOf(i).u && L.vines.some(([u, top]) => Math.abs(a.x - u) < 17 && a.y > top && a.y < FLOOR)) a.vy = -3.8;
+        const floor = a.g && a.y + 17 >= FLOOR - 1;
+        if (floor) {
+          const b = L.belts.find(([u, w]) => a.x > u && a.x < u + w);
+          if (b) {
+            a.x += b[2] * 1.4;
+            solid(a);
+          }
+        }
+        if (L.fans.some(([u, w, top]) => a.x > u && a.x < u + w && a.y > top)) {
+          a.vy = Math.max(-5.2, a.vy - 0.95);
+          a.g = false;
+        }
+        if (a.vy > 0 && L.bounces.some(([u, v]) => Math.abs(a.x - u) < 27 && a.y + 17 > v - 6 && a.y + 17 < v + 16)) {
+          a.vy = map === 5 ? -9 : -10.8;
+          a.g = false;
+        }
+        if (race) {
+          if (a.g && L.pads.some(([u, w, v = FLOOR]) => a.x > u && a.x < u + w && Math.abs(a.y + 17 - v) < 3)) a.turbo = Math.max(a.turbo || 0, 50);
+          const door = L.portals.find(([u, v]) => Math.abs(a.x - u) < 24 && Math.abs(a.y + 17 - v) < 40);
+          if (door) Object.assign(a, { x: door[2], px: door[2], y: FLOOR - 17, py: FLOOR - 17, vy: 0 });
+        }
+        if (inputOf(i).u && L.vines.some(([u, top]) => Math.abs(a.x - u) < 17 && a.y > top && a.y < FLOOR)) {
+          a.vy = -3.8;
+          // Se agarra: quien llega corriendo no se pasa de largo
+          if (L.vines.some(([u, top]) => Math.abs(a.x - u) < 17 && a.y > top + 24)) a.vx *= 0.7;
+        }
       }
 
       function step() {
         if (inMenu) return;
         if (netMode && !isHost) {
-          // El invitado solo envía su entrada al host y mueve su propia cámara
-          sendInput();
-          T++;
-          if (++netTick % 60 === 1 && hostConn && hostConn.open) {
-            const msg = { type: 'ping', t: performance.now() };
-            if (fastOpen(hostConn)) hostConn.fast.send(JSON.stringify(msg));
-            else hostConn.send(msg);
-          }
-          if (snaps.length) {
-            // Los demás se dibujan un instante atrás, entre dos estados reales
-            const at = performance.now() - (hostConn && fastOpen(hostConn) ? 45 : 120);
-            let j = snaps.findIndex(q => q.at > at);
-            if (j < 0) j = snaps.length - 1;
-            const A0 = snaps[Math.max(0, j - 1)];
-            const B0 = snaps[j];
-            const q = B0.at > A0.at ? Math.max(0, Math.min(1, (at - A0.at) / (B0.at - A0.at))) : 1;
-            p.forEach((a, i) => {
-              const u = A0.p[i];
-              const v = B0.p[i];
-              if (!u || !v) return;
-              a.x = u[0] + (v[0] - u[0]) * q;
-              a.y = u[1] + (v[1] - u[1]) * q;
-            });
-          }
-          followCam();
+          guestStep();
           return;
         }
+        hostTick++;
         if (won || gameOver) return;
+        advance();
+        peerSlots.forEach(q => { q.tap = false; });
+      }
+
+      function advance() {
         T++;
 
         if (race && count > 0) {
           if (--count === 0) say('¡Ya!');
-          followCam();
           return;
         }
 
         const L = LEVELS[lv];
         const worldMaxX = L.worldW - 15;
         const worldMaxY = L.flat ? 455 : L.worldH + 90;
-        if (autoAI) applyAutoAI(L);
+        if (autoAI && !ghost) applyAutoAI(L);
         stepWorld(L);
 
         if (!fail) {
@@ -3097,7 +3676,8 @@
           const d = dirs[i];
           if (!fail) {
             const targetVx = d * (L.flat ? 3.8 : 3.9) * (a.slow > 0 ? 0.5 : 1) / (1 + a.f * 0.04);
-            const ice = L.flat && map === 4;
+            // El hielo está en el suelo, pero no alrededor de los botones
+            const ice = L.flat && map === 4 && a.y + 17 > FLOOR - 2 && !L.buttons.some(bt => Math.abs(a.x - bt.x) < 60);
             a.vx += (targetVx - a.vx) * (!a.g ? (L.flat ? 0.06 : 0.07) : ice ? (d ? 0.06 : 0.015) : d ? 0.25 : 0.18);
             // Viento de la jungla; sobre un botón no molesta
             if (L.flat && map === 6 && !L.buttons.some(bt => presses(a, bt))) a.vx += 0.09 * Math.sin(T / 130);
@@ -3114,7 +3694,7 @@
           a.px = a.x;
           a.py = a.y;
           // Con un compañero arriba del muro, se sube pegado a la pared
-          a.climb = !fail && !!jumpPressed && !!L.b && L.b.some(([q, v, w]) => a.y + 17 > v && a.y < v + 130
+          a.climb = !fail && !!jumpPressed && !!L.b && L.b.some(([q, v, w, h = 130]) => h > 120 && h < 200 && a.y + 17 > v && a.y < v + 130
             && (Math.abs(a.x - (q - 15)) < 6 || Math.abs(a.x - (q + w + 15)) < 6)
             && p.some(o => o !== a && o.g && o.y < v - 10 && o.x > q - 15 && o.x < q + w + 15));
           if (a.climb) a.vy = -2;
@@ -3208,10 +3788,10 @@
         syncState.dir = allSameDir && !race ? activeDirs[0] : 0;
         syncState.ratio = ropeTaut ? (allSameDir ? 1 : 0.05) : 1;
 
-        followCam();
-
         if (fail) {
-          if (--fail === 0) {
+          if (ghost) {
+            if (fail > 1) fail--;
+          } else if (--fail === 0) {
             if (lives <= 0) {
               gameOver = true;
               showEnd();
@@ -3224,15 +3804,31 @@
 
         p.forEach(solid);
         p.forEach(gadgets);
-        if (race) {
-          stackUp();
-          pushApart();
-          return stepRace(L, worldMaxY);
-        }
         stackUp();
+        if (L.flat && !race) p.forEach(a => {
+          if (a.x > L.goalX + 70) {
+            a.x = L.goalX + 70;
+            a.vx = 0;
+          }
+        });
+        if (race) {
+          pushApart();
+          stepRace(L, worldMaxY);
+          return;
+        }
+        if (ghost) return;
         markSafe(L);
         checkWall(L);
         stepPowers(L);
+        if (L.flat) {
+          collect(L);
+          for (const q of L.lights) {
+            if (!p.some((a, i) => movedOnRed(a, i, q))) continue;
+            p.filter(a => a.x > q[0] - 40).forEach((a, i) => sendBack(a, q[0] - 24 - i * 14));
+            R = [];
+            say('¡Alguien se movió! Desde el principio');
+          }
+        }
         p.forEach(a => {
           food = food.filter(([u, v]) => {
             if (a.f < MAX_FOOD && Math.abs(a.x - u) < 16 && Math.abs(a.y - v) < 22) {
@@ -3244,10 +3840,6 @@
         });
 
         p.forEach(a => {
-          if (L.flat && a.x > L.goalX + 70) {
-            a.x = L.goalX + 70;
-            a.vx = 0;
-          }
           if (Math.abs(a.x - L.goalX) < 55 && a.y < L.goalY && a.y > L.goalY - 120) a.done = true;
         });
 
@@ -3274,11 +3866,13 @@
         }
         const x0 = Math.min(...p.map(a => a.x)) - 250;
         const x1 = Math.max(...p.map(a => a.x)) + 250;
-        const land = plats().filter(([px, , pw]) => px < x1 && px + pw > x0);
+        const near = plats().filter(([px, , pw]) => px < x1 && px + pw > x0);
         for (let i = 1; i < p.length; i++) {
           const a = p[i - 1];
           const b = p[i];
           const N = 16;
+          const land = near.filter(([px, , pw]) => px < Math.max(a.x, b.x) + 90 && px + pw > Math.min(a.x, b.x) - 90);
+          if (R[i - 1] && Math.hypot(R[i - 1][0].x - a.x, R[i - 1][0].y - a.y) > 200) R[i - 1] = null;
           const q = R[i - 1] || (R[i - 1] = Array.from({ length: N + 1 }, (_, j) => {
             const u = a.x + (b.x - a.x) * j / N;
             const v = a.y + 8 + (b.y - a.y) * j / N;
@@ -3292,7 +3886,7 @@
             o.x += vx;
             o.y += vy + 0.45;
           }
-          for (let it = 0; it < 30; it++) {
+          for (let it = 0; it < 24; it++) {
             Object.assign(q[0], { x: a.x, y: a.y + 8 });
             Object.assign(q[N], { x: b.x, y: b.y + 8 });
             for (let j = 0; j < N; j++) {
@@ -3309,7 +3903,7 @@
                 n2.y -= dy * f;
               }
             }
-            for (const o of q) {
+            if (it % 2) for (const o of q) {
               for (const [px, py, pw, ph] of land) {
                 if (o.x > px && o.x < px + pw && o.y > py - 2 && o.y < py + ph + 2) {
                   const dt = o.y - (py - 2);
@@ -4081,8 +4675,21 @@
         x.stroke();
       }
 
-      function wall([u, v, w], idx, l, r, b) {
-        ground([u, v, w, 134], idx, l, r, b);
+      function wall([u, v, w, h = 130], idx, l, r, b) {
+        ground([u, v, w, h + 4], idx, l, r, b);
+        if (v < 0) { // techo de cueva: con estalactitas
+          x.fillStyle = MAP_META[idx].colors[4];
+          x.strokeStyle = INK;
+          x.lineWidth = 3;
+          x.beginPath();
+          for (let q = u + 14; q < u + w - 20; q += 34) {
+            const d = 8 + hash(q) * 12;
+            x.moveTo(q, v + h + 3); x.lineTo(q + 9, v + h + 3 + d); x.lineTo(q + 18, v + h + 3);
+          }
+          x.fill();
+          x.stroke();
+        }
+        if (h !== 130) return;
         x.strokeStyle = 'rgba(12,16,34,.3)';
         x.lineWidth = 2.5;
         x.beginPath();
@@ -4117,6 +4724,18 @@
         x.lineWidth = 3;
         x.stroke();
         x.restore();
+        if (up < 20) { // cerrada tampoco se pasa por encima
+          x.strokeStyle = 'rgba(232,52,79,.55)';
+          x.lineWidth = 6;
+          x.setLineDash([4, 14]);
+          x.beginPath();
+          x.moveTo(gt.x + gt.w / 2, gt.y - 60);
+          x.lineTo(gt.x + gt.w / 2, gt.y - 500);
+          x.stroke();
+          x.setLineDash([]);
+          x.strokeStyle = INK;
+          x.lineWidth = 3;
+        }
         rr(gt.x - 8, gt.y - 14, gt.w + 16, 18, 6);
         x.fillStyle = '#ffc83d';
         x.fill();
@@ -4195,6 +4814,345 @@
         x.textAlign = 'left';
       }
 
+      // Flechas que corren por una cinta o un acelerador
+      function chevrons(u, v, w, dir, speed, c) {
+        x.save();
+        rr(u, v, w, 9, 4);
+        x.clip();
+        x.strokeStyle = c;
+        x.lineWidth = 3;
+        x.beginPath();
+        for (let q = u - 26 + mod(T * speed * dir, 22); q < u + w + 22; q += 22) {
+          x.moveTo(q - 4 * dir, v + 1);
+          x.lineTo(q + 3 * dir, v + 4.5);
+          x.lineTo(q - 4 * dir, v + 8);
+        }
+        x.stroke();
+        x.restore();
+      }
+
+      function strip(u, v, w, c, dir, speed, c2) {
+        rr(u, v, w, 9, 4);
+        x.fillStyle = c;
+        x.fill();
+        chevrons(u, v, w, dir, speed, c2);
+        rr(u, v, w, 9, 4);
+        x.strokeStyle = INK;
+        x.lineWidth = 2.5;
+        x.stroke();
+      }
+
+      function fan(L, [u, w, top]) {
+        const grounded = L.seg.some(([a, b]) => u + w / 2 > a && u + w / 2 < b);
+        const g = x.createLinearGradient(0, top, 0, FLOOR);
+        g.addColorStop(0, 'rgba(255,255,255,0)');
+        g.addColorStop(1, 'rgba(255,255,255,.4)');
+        x.fillStyle = g;
+        x.fillRect(u, top, w, (grounded ? FLOOR : FLOOR + 60) - top);
+        x.strokeStyle = 'rgba(255,255,255,.8)';
+        x.lineWidth = 3;
+        x.lineCap = 'round';
+        x.beginPath();
+        for (let j = 0; j < 7; j++) {
+          const q = u + 8 + hash(j * 3 + u) * (w - 16);
+          const y = FLOOR - mod(T * 4 + j * 47, FLOOR - top - 10);
+          x.moveTo(q, y);
+          x.lineTo(q, y - 15);
+        }
+        x.stroke();
+        const c = u + w / 2;
+        const y = grounded ? FLOOR - 7 : FLOOR + 52;
+        const spin = Math.cos(T * 0.45) * w * 0.36;
+        ovalFill('#dfe6f2', [c - spin / 2, y - 5, Math.abs(spin) / 2 + 2, 4], [c + spin / 2, y - 5, Math.abs(spin) / 2 + 2, 4]);
+        rr(c - w * 0.42, y, w * 0.84, 9, 4);
+        x.fillStyle = '#38bdf8';
+        x.fill();
+        x.strokeStyle = INK;
+        x.lineWidth = 3;
+        x.stroke();
+      }
+
+      // Lo que cae del cielo depende del mapa: carámbanos, cocos, meteoros, piedras...
+      function falling(q, idx) {
+        const t = mod(T + q[2], q[1]);
+        const y = dropY(q);
+        const u = q[0] + (t > 22 && t < 50 && !CALM ? Math.sin(T * 1.6) * 2.5 : 0);
+        ovalFill(idx === 6 ? '#1f7a3a' : idx === 4 ? '#e8f7ff' : 'rgba(28,42,74,.55)', [q[0], DROP_Y - 17, 24, 8], [q[0] - 14, DROP_Y - 13, 12, 6], [q[0] + 14, DROP_Y - 13, 12, 6]);
+        if (y === null) return;
+        ovalFill('rgba(12,16,34,.28)', [q[0], FLOOR + 1, 6 + 12 * (y - DROP_Y) / (FLOOR - DROP_Y), 3.5]);
+        x.strokeStyle = INK;
+        x.lineWidth = 3;
+        x.lineJoin = 'round';
+        x.beginPath();
+        if (idx === 4) {
+          poly([[u - 10, y - 14], [u + 10, y - 14], [u, y + 16]]);
+          x.fillStyle = '#b8e8ff';
+          x.fill();
+          x.stroke();
+          x.fillStyle = 'rgba(255,255,255,.8)';
+          x.fillRect(u - 5, y - 11, 3, 12);
+          return;
+        }
+        x.arc(u, y, 13, 0, TAU);
+        x.fillStyle = idx === 6 ? '#7a4d24' : idx === 2 ? '#4d9dff' : idx === 5 ? '#8d8db8' : idx === 3 ? '#5a2d3a' : '#8a7a6a';
+        x.fill();
+        x.stroke();
+        if (idx === 3 || idx === 5) ovalFill(idx === 3 ? '#ff7a45' : '#6a6a95', [u - 4, y - 3, 3.5, 3], [u + 5, y + 4, 2.5, 2]);
+        else ovalFill('rgba(255,255,255,.4)', [u - 4, y - 5, 4, 3, -0.5]);
+      }
+
+      function beam(q) {
+        const t = beamT(q);
+        x.lineCap = 'round';
+        if (t < q[2]) {
+          for (const [w, c] of [[15, 'rgba(255,60,100,.3)'], [7, '#ff3b6b'], [2.5, '#ffffff']]) {
+            x.strokeStyle = c;
+            x.lineWidth = w + (CALM ? 0 : Math.sin(T * 0.7) * 1.2);
+            x.beginPath();
+            x.moveTo(q[0], 50);
+            x.lineTo(q[0], FLOOR - 6);
+            x.stroke();
+          }
+        } else if (t > q[1] - 36) { // avisa antes de encenderse
+          x.strokeStyle = `rgba(255,60,100,${Math.floor(T / 5) % 2 ? 0.75 : 0.25})`;
+          x.lineWidth = 2;
+          x.setLineDash([5, 9]);
+          x.beginPath();
+          x.moveTo(q[0], 50);
+          x.lineTo(q[0], FLOOR - 6);
+          x.stroke();
+          x.setLineDash([]);
+        }
+        x.strokeStyle = INK;
+        x.lineWidth = 3;
+        for (const [y, h] of [[34, 18], [FLOOR - 9, 11]]) {
+          rr(q[0] - 14, y, 28, h, 5);
+          x.fillStyle = t < q[2] ? '#ff3b6b' : '#8fa3c8';
+          x.fill();
+          x.stroke();
+        }
+      }
+
+      function starShape(u, v, r, c) {
+        x.beginPath();
+        poly(Array.from({ length: 10 }, (_, j) => {
+          const a = -Math.PI / 2 + j * TAU / 10;
+          const q = j % 2 ? r * 0.5 : r;
+          return [u + Math.cos(a) * q, v + Math.sin(a) * q];
+        }));
+        x.lineJoin = 'round';
+        x.fillStyle = c;
+        x.fill();
+        x.strokeStyle = INK;
+        x.lineWidth = r > 10 ? 3 : 2;
+        x.stroke();
+      }
+
+      function keyShape(u, v, s, c) {
+        for (const [col, w] of [[INK, 9 * s], [c, 4.5 * s]]) {
+          x.strokeStyle = col;
+          x.lineWidth = w;
+          x.lineCap = x.lineJoin = 'round';
+          x.beginPath();
+          x.arc(u - 8 * s, v, 6 * s, 0, TAU);
+          x.moveTo(u - 2 * s, v);
+          x.lineTo(u + 14 * s, v);
+          x.lineTo(u + 14 * s, v + 6 * s);
+          x.moveTo(u + 7 * s, v);
+          x.lineTo(u + 7 * s, v + 5 * s);
+          x.stroke();
+        }
+      }
+
+      function prize([u, v, , isKey]) {
+        const y = v + (CALM ? 0 : Math.sin(T * 0.06 + u) * 4);
+        dot(u, y, 23 + (CALM ? 0 : Math.sin(T * 0.08) * 2), 'rgba(255,240,150,.35)');
+        if (isKey) keyShape(u, y, 1, '#ffc83d');
+        else starShape(u, y, 15, '#ffd23f');
+      }
+
+      function lift([u, v, w, high], up) {
+        const y = v - up;
+        x.strokeStyle = 'rgba(28,42,74,.35)';
+        x.lineWidth = 4;
+        x.beginPath();
+        for (const q of [u + 8, u + w - 8]) { x.moveTo(q, FLOOR); x.lineTo(q, v - high - 14); }
+        x.stroke();
+        rr(u, y, w, 16, 6);
+        x.fillStyle = '#ffc83d';
+        x.fill();
+        x.strokeStyle = INK;
+        x.lineWidth = 3;
+        x.stroke();
+        x.lineWidth = 3;
+        x.beginPath();
+        for (let q = u + 24; q < u + w - 16; q += 28) { x.moveTo(q - 6, y + 11); x.lineTo(q, y + 5); x.lineTo(q + 6, y + 11); }
+        x.stroke();
+        const on = p.filter(a => rides(a, u, w, y)).length;
+        if (on && on < p.length) bigText(`${on}/${p.length} 🐾`, u + w / 2, y - 84, 20, '#ffc83d');
+      }
+
+      function crate({ x: u, y: v }) {
+        rr(u - 22, v - 22, 44, 44, 5);
+        x.fillStyle = '#c98a4b';
+        x.fill();
+        x.strokeStyle = '#8a5526';
+        x.lineWidth = 5;
+        x.beginPath();
+        x.moveTo(u - 15, v - 15); x.lineTo(u + 15, v + 15);
+        x.moveTo(u + 15, v - 15); x.lineTo(u - 15, v + 15);
+        x.stroke();
+        rr(u - 17, v - 17, 34, 34, 3);
+        x.stroke();
+        rr(u - 22, v - 22, 44, 44, 5);
+        x.strokeStyle = INK;
+        x.lineWidth = 3;
+        x.stroke();
+      }
+
+      function portal(u, v, c, count) {
+        const y = v - 42;
+        ovalFill(INK, [u, y, 31, 45]);
+        ovalFill(c, [u, y, 27, 41]);
+        x.strokeStyle = 'rgba(255,255,255,.75)';
+        x.lineWidth = 3;
+        x.lineCap = 'round';
+        x.beginPath();
+        for (let j = 0; j < 3; j++) {
+          const a = T * 0.07 + j * TAU / 3;
+          x.moveTo(u + Math.cos(a) * 21, y + Math.sin(a) * 33);
+          x.quadraticCurveTo(u + Math.cos(a + 0.9) * 20, y + Math.sin(a + 0.9) * 30, u + Math.cos(a + 1.7) * 6, y + Math.sin(a + 1.7) * 9);
+        }
+        x.stroke();
+        if (count) bigText(count, u, y - 54, 20, '#ffc83d');
+      }
+
+      function trafficLight([u, w, ph]) {
+        const t = lightT([u, w, ph]);
+        const on = t < LIGHT[1] ? 2 : t < LIGHT[2] ? 1 : 0;
+        const col = ['#ff3b4f', '#ffc83d', '#3ddc63'];
+        x.fillStyle = col[on];
+        x.globalAlpha = on ? 0.35 : 0.6;
+        for (let q = u; q < u + w; q += 40) x.fillRect(q, FLOOR - 3, 24, 6);
+        x.globalAlpha = 0.07;
+        x.fillRect(u, 60, w, FLOOR - 60);
+        x.globalAlpha = 1;
+        for (const q of [u - 14, u + w + 14]) {
+          rr(q - 4, 170, 8, 130, 3);
+          x.fillStyle = '#8fa3c8';
+          x.fill();
+          x.strokeStyle = INK;
+          x.lineWidth = 3;
+          x.stroke();
+          rr(q - 17, 96, 34, 82, 10);
+          x.fillStyle = INK;
+          x.fill();
+          col.forEach((c, j) => {
+            dot(q, 111 + j * 26, 10, j === on ? c : 'rgba(255,255,255,.14)');
+            if (j === on) dot(q - 3, 108 + j * 26, 3, 'rgba(255,255,255,.7)');
+          });
+        }
+      }
+
+      // Lo que los persigue: ola, lava, nieve... siempre con cara de pocos amigos
+      function chaser(c, idx) {
+        const body = ['#8a5a34', '#c0507a', '#2f7be0', '#ff5a2a', '#e6f4ff', '#3b1a78', '#6b4a2a', '#2a2350'][idx];
+        const crest = ['#a87446', '#ff8fb1', '#dff2ff', '#ffc83d', '#ffffff', '#a64dff', '#8a6a44', '#6a5bd0'][idx];
+        const front = y => c - 16 + Math.sin(y * 0.045 + T * 0.13) * 9;
+        x.beginPath();
+        x.moveTo(c - 900, -700);
+        for (let y = -700; y <= FLOOR + 130; y += 14) x.lineTo(front(y), y);
+        x.lineTo(c - 900, FLOOR + 130);
+        x.closePath();
+        x.fillStyle = body;
+        x.fill();
+        x.strokeStyle = INK;
+        x.lineWidth = 4;
+        x.stroke();
+        for (let j = 0; j < 14; j++) {
+          const y = FLOOR + 40 - mod(j * 52 + T * 1.6, 700);
+          dot(front(y) - 12, y, 11 + hash(j) * 9, crest);
+        }
+        const ex = c - 86;
+        for (const d of [0, 42]) {
+          ovalFill('#ffffff', [ex + d, 170, 15, 18]);
+          dot(ex + d + 6, 173, 7, INK);
+        }
+        x.strokeStyle = INK;
+        x.lineWidth = 6;
+        x.lineCap = 'round';
+        x.beginPath();
+        x.moveTo(ex - 18, 142); x.lineTo(ex + 14, 154);
+        x.moveTo(ex + 60, 140); x.lineTo(ex + 28, 154);
+        x.stroke();
+        x.beginPath();
+        x.ellipse(ex + 21, 220, 26, 13 + Math.sin(T * 0.2) * 5, 0, 0, TAU);
+        x.fillStyle = INK;
+        x.fill();
+      }
+
+      function balloon([u, v], j) {
+        const c = ['#ff4757', '#ffc83d', '#38bdf8', '#3ddc63', '#ff8fc7'][mod(Math.round(u / 95) + j, 5)];
+        const y = v + 24 + (CALM ? 0 : Math.sin(T * 0.05 + u) * 2);
+        x.strokeStyle = 'rgba(28,42,74,.6)';
+        x.lineWidth = 2;
+        x.beginPath();
+        x.moveTo(u, y + 25);
+        x.quadraticCurveTo(u + 7, y + 42, u, y + 58);
+        x.stroke();
+        x.beginPath();
+        x.ellipse(u, y, 25, 24, 0, 0, TAU);
+        x.fillStyle = c;
+        x.fill();
+        x.strokeStyle = INK;
+        x.lineWidth = 3;
+        x.stroke();
+        ovalFill('rgba(255,255,255,.6)', [u - 9, y - 10, 6, 4, -0.6]);
+      }
+
+      function gadgetsBehind(L, seen) {
+        for (const q of L.fans) if (seen(q[0], q[2], q[1], 300)) fan(L, q);
+        for (const q of L.lights) if (seen(q[0] - 30, 60, q[1] + 60, 260)) trafficLight(q);
+        L.lifts.forEach((q, i) => { if (seen(q[0], 0, q[2], 320)) lift(q, liftState[i] || 0); });
+        for (const [a, y, b] of L.portals) {
+          const on = race ? 0 : p.filter(q => Math.abs(q.x - a) < 34 + p.length * 6).length;
+          if (seen(a - 40, y - 100, 80, 110)) portal(a, y, '#a64dff', on && on < p.length ? `${on}/${p.length} 🐾` : '');
+          if (seen(b - 40, FLOOR - 100, 80, 110)) portal(b, FLOOR, '#38bdf8');
+        }
+        L.bounces.forEach((q, j) => { if (seen(q[0] - 30, q[1], 60, 90)) balloon(q, j); });
+        // Las plataformas fantasma se ven aunque no estén
+        x.setLineDash([7, 7]);
+        x.lineWidth = 2.5;
+        for (const idx in L.blink) {
+          const [u, v, w] = L.l[idx];
+          if (shown(L, idx) || !seen(u, v, w, 22)) continue;
+          x.strokeStyle = 'rgba(255,255,255,.85)';
+          rr(u, v, w, 22, 7);
+          x.stroke();
+        }
+        x.setLineDash([]);
+      }
+
+      function gadgetsFront(L, seen, idx) {
+        for (const [u, w, d] of L.belts) if (seen(u, FLOOR - 10, w, 20)) strip(u, FLOOR - 5, w, '#45527a', d, 1.4, '#ffffff');
+        for (const [u, w, v = FLOOR] of L.pads) if (seen(u, v - 10, w, 20)) strip(u, v - 5, w, '#ff7a3d', 1, 3.2, '#fff04d');
+        for (const c of crates) if (seen(c.x - 22, c.y - 22, 44, 44)) crate(c);
+        for (const q of L.drops) if (seen(q[0] - 30, 30, 60, 290)) falling(q, idx);
+        for (const q of L.beams) if (seen(q[0] - 20, 30, 40, 290)) beam(q);
+        L.stars.forEach((q, j) => { if (!got[j] && seen(q[0] - 30, q[1] - 30, 60, 60)) prize(q); });
+        // Lo que falta por recoger, encima de la puerta
+        L.gates.forEach((gt, i) => {
+          if (gt.mode !== 'stars' || !seen(gt.x - 60, 60, 140, 60)) return;
+          const mine = L.stars.map((q, j) => [q, j]).filter(([q]) => q[2] === i);
+          mine.forEach(([q, j], k) => {
+            const u = gt.x + 11 + (k - (mine.length - 1) / 2) * 26;
+            const c = got[j] ? '#ffd23f' : 'rgba(255,255,255,.45)';
+            if (q[3]) keyShape(u - 2, gt.y - 34, 0.8, c);
+            else starShape(u, gt.y - 32, 11, c);
+          });
+        });
+      }
+
       // De noche solo se ve alrededor del equipo
       function darkness() {
         const cx = p.reduce((s, a) => s + a.x, 0) / p.length;
@@ -4235,6 +5193,7 @@
       let fxLv = -1;
       let fxFail = 0;
       let fxGone = {};
+      let fxGot = [];
 
       function burst(cx, cy, count, colors, speed) {
         if (bits.length > 160) return;
@@ -4249,6 +5208,7 @@
         if (map * 100 + lv !== fxLv) {
           fxLv = map * 100 + lv;
           fxGone = {};
+          fxGot = [];
           introT = 200;
           fx = [];
           bits = [];
@@ -4277,6 +5237,11 @@
           if (a.combo > s.combo) burst(a.x, a.y + 16, 9, ['#ffffff', '#ffc83d'], 2.4);
           s.combo = a.combo;
           s.blink = (s.blink + 1) % 230;
+        });
+        got.forEach((v, j) => {
+          const q = v && !fxGot[j] && LEVELS[lv].stars && LEVELS[lv].stars[j];
+          if (q) burst(q[0], q[1], 14, ['#ffd23f', '#ffffff', '#ff8fc7'], 3);
+          fxGot[j] = v;
         });
         for (const key of Object.keys(crumbleState)) {
           const gone = crumbleState[key].phase === 'gone';
@@ -4371,7 +5336,10 @@
         };
         // Nivel y vidas
         x.font = '600 16px Fredoka,sans-serif';
-        const label = `Nivel ${lv + 1}/${LEVELS.length}`;
+        const mine = netMode ? mySlotIndex : 0;
+        const label = race && p[mine]
+          ? `${p[mine].done ? order.indexOf(mine) + 1 : 1 + p.filter((a, i) => i !== mine && (a.done || a.x > p[mine].x)).length}.º de ${p.length} · Carrera ${lv + 1}`
+          : `Nivel ${lv + 1}/${LEVELS.length}`;
         const lw = x.measureText(label).width;
         const hearts = race ? 0 : Math.max(MAX_TRIES, lives);
         panel(12, lw + 28 + hearts * 22);
@@ -4406,7 +5374,7 @@
           });
 
         if (netMode && !isHost && hostConn) {
-          bigText(`v5 · ${fastOpen(hostConn) ? 'Conexión directa' : hostConn.relay ? 'Servidor de reserva (lento)' : 'Conexión básica'} · ${Math.round(ping)} ms`, VIEW_W / 2, VIEW_H - 12, 13);
+          bigText(`v6 · ${fastOpen(hostConn) ? 'Conexión directa' : hostConn.relay ? 'Servidor de reserva (lento)' : 'Conexión básica'} · ${Math.round(ping)} ms`, VIEW_W / 2, VIEW_H - 12, 13);
         }
 
         // Poderes activos y lo que les queda
@@ -4429,6 +5397,8 @@
           x.fillStyle = type === 'lento' ? '#ffffff' : INK;
           x.fillText(text, 22, y0 + 57.5 + i * 28);
         });
+
+        if (race && closeT > 0 && !won) bigText(`Quedan ${Math.ceil(closeT / 60)}`, VIEW_W / 2, Math.max(y0 + 74, 60 / cssScale + 30), 24, '#ffc83d');
 
         const tag = syncState.locked ? ['¡Cuerda al tope!', '#e8344f', '#ffffff'] : syncState.dir ? ['¡Al mismo paso!', '#3ddc63', INK] : null;
         if (tag && !won && !gameOver) {
@@ -4460,8 +5430,8 @@
         const seen = (px, py, pw, ph) => px + pw > l && px < r && py + ph > t0 && py < b;
 
         // Por dónde se mueven sierras y tablas
-        L.s.forEach(([u, v, ax, ay]) => track(u, v, ax, ay));
-        L.m.forEach(([px, py, w, h, ax, ay]) => track(px + w / 2, py + h / 2, ax, ay));
+        L.s.forEach(([u, v, ax, ay]) => seen(u - Math.abs(ax), v - Math.abs(ay), 2 * Math.abs(ax) + 1, 2 * Math.abs(ay) + 1) && track(u, v, ax, ay));
+        L.m.forEach(([px, py, w, h, ax, ay]) => seen(px - Math.abs(ax), py - Math.abs(ay), w + 2 * Math.abs(ax), h + 2 * Math.abs(ay)) && track(px + w / 2, py + h / 2, ax, ay));
 
         for (const [u, v, q] of saws()) if (seen(u - q, v - q, q * 2, q * 2)) saw(u, v, q);
         for (const q of floorSegs()) if (seen(...q)) ground(q, art(), l, r, b);
@@ -4471,11 +5441,16 @@
         }
 
         if (L.flat) {
-          for (const q of L.b) if (seen(q[0], q[1], q[2], 130)) wall(q, art(), l, r, b);
+          gadgetsBehind(L, seen);
+          for (const q of L.b) if (seen(q[0], q[1], q[2], q[3] || 130)) wall(q, art(), l, r, b);
           for (const [u, v, w, idx, phase] of ledges()) {
             if (!seen(u, v - 20, w, 50)) continue;
             const dx = phase === 'shake' ? Math.sin(T * 1.9) * 3 : 0;
+            // Las fantasma parpadean antes de irse
+            const bl = L.blink[idx];
+            if (bl) x.globalAlpha = bl[1] - mod(T + bl[2], bl[0]) < 45 && Math.floor(T / 6) % 2 ? 0.4 : 0.85;
             ground([u + dx, v, w, 22], art(), l, r, b);
+            x.globalAlpha = 1;
             if (L.crumble.includes(idx)) cracks(u + dx, v, w, 22, phase === 'shake' ? 14 : 28);
           }
           L.gates.forEach((gt, i) => { if (seen(gt.x - 10, -100, 50, 420)) gate(gt, gateState[i] ? gateState[i].openAmt : 0); });
@@ -4501,6 +5476,7 @@
             x.fillStyle = '#1c2541';
             x.fillRect(u - 13, FLOOR - 3, 26, 3);
           }
+          gadgetsFront(L, seen, art());
           if (race) drawRace();
           L.gates.forEach((gt, i) => {
             const mine = L.buttons.filter(bt => bt.gateIdx === i);
@@ -4522,6 +5498,7 @@
         x.ellipse(L.goalX, L.goalY + 2, 55, 9 + pulse * 2, 0, 0, TAU);
         x.stroke();
 
+        chaseState.forEach(c => { if (c > 0) chaser(c, art()); });
         for (const [u, v] of food) if (seen(u - 14, v - 20, 28, 28)) snack(u, v);
         for (const q of pw) if (seen(q[0] - 24, q[1] - 28, 48, 56)) power(q);
         for (const [sx, sy] of L.k) if (seen(sx - 5, sy - 26, 40, 30)) spikes(sx, sy);
@@ -4552,18 +5529,20 @@
         x.restore();
 
         hud();
-        const my = Math.max(120 + hudY, VIEW_H * 0.27);
+        const my = Math.max(120 + hudY, VIEW_H * 0.27, 60 / cssScale + 84); // siempre por debajo de los botones
         if (race && count > 0) {
           introT = 0;
-          bigText(String(Math.ceil(count / 60)), VIEW_W / 2, my, 80, '#ffc83d');
+          fitText(`${MAP_META[map].name} · ${L.name}`, VIEW_W / 2, my - 58, 24);
+          bigText(String(Math.ceil(count / 60)), VIEW_W / 2, my + 14, 80, '#ffc83d');
+          fitText('Toma las cajas ❓ y usa tu poder con E o ✨', VIEW_W / 2, my + 50, 16);
         } else if (fail && !gameOver) {
           bigText('¡Todos abajo!', VIEW_W / 2, my, 40);
           bigText(lives > 1 ? `Quedan ${lives} vidas` : lives === 1 ? 'Queda 1 vida' : 'Sin vidas', VIEW_W / 2, my + 34, 20, '#ffc83d');
         } else if (introT && !won && !gameOver) {
           x.globalAlpha = Math.min(1, introT / 25);
-          bigText(`Nivel ${lv + 1}`, VIEW_W / 2, my - 36, 20, '#ffc83d');
-          bigText(MAP_META[map].name, VIEW_W / 2, my, 42);
-          if (L.flat) fitText(race ? 'Toma las cajas ❓ y usa tu poder con E o ✨' : TIPS[lv % TIPS.length], VIEW_W / 2, my + 30, 17);
+          bigText(race ? MAP_META[map].name : `${MAP_META[map].name} · Nivel ${lv + 1}`, VIEW_W / 2, my - 47, 20, '#ffc83d');
+          fitText(L.name || `Nivel ${lv + 1}`, VIEW_W / 2, my, 42);
+          if (L.flat) fitText(TIPS[lv % TIPS.length], VIEW_W / 2, my + 30, 17);
           x.globalAlpha = 1;
         } else if (T - note[1] < 170 && !won && !gameOver) {
           x.globalAlpha = Math.min(1, (170 - T + note[1]) / 25);
@@ -4607,8 +5586,22 @@
         withCtx(endArt.getContext('2d'), () => {
           x.setTransform(2, 0, 0, 2, 0, 0);
           x.clearRect(0, 0, 280, 84);
+          if (race) {
+            // Podio: 2.º, 1.º y 3.º
+            [[1, 78, 18, '#c4cbd9'], [0, 140, 30, '#ffc83d'], [2, 202, 10, '#d79a55']].forEach(([pos, cx, h, c]) => {
+              if (order[pos] === undefined) return;
+              rr(cx - 28, 80 - h, 56, h + 10, 5);
+              x.fillStyle = c;
+              x.fill();
+              x.strokeStyle = INK;
+              x.lineWidth = 2.5;
+              x.stroke();
+              animal({ x: cx, y: 80 - h - 17, vx: 0, vy: 0, g: true, f: 0 }, A[sk[order[pos]] % A.length], { mood: pos ? '' : 'win' });
+            });
+            return;
+          }
           const gap = Math.min(52, 240 / p.length);
-          teamRow(race ? [sk[winner] % A.length] : p.map((_, i) => sk[i] % A.length), 140, 76, gap, i => ({ mood: won ? 'win' : 'sad', hop: won && i % 2 ? 8 : 0 }));
+          teamRow(p.map((_, i) => sk[i] % A.length), 140, 76, gap, i => ({ mood: won ? 'win' : 'sad', hop: won && i % 2 ? 8 : 0 }));
         });
       }
 
@@ -4741,53 +5734,103 @@
 
       let t = 0;
       let acc = 0;
+      const STEP = 1000 / 60;
+      let rate = STEP; // cada cuánto dibuja esta pantalla
+
+      // Durante fn, los personajes están donde se ven y no donde los calcula el juego
+      function asSeen(fn, q = 1) {
+        const real = p.map(a => [a.x, a.y]);
+        p.forEach((a, i) => {
+          const to = drawn(i);
+          const from = q < 1 && last && last.p.length === p.length ? last.p[i] : to;
+          const near = Math.abs(to.x - from.x) + Math.abs(to.y - from.y) < 60;
+          a.x = near ? from.x + (to.x - from.x) * q : to.x;
+          a.y = near ? from.y + (to.y - from.y) * q : to.y;
+        });
+        try { fn(); } finally {
+          p.forEach((a, i) => { [a.x, a.y] = real[i]; });
+        }
+      }
+
+      // Dibuja entre el paso anterior y el actual: en pantallas de 60, 90 o 144 Hz se ve igual de fluido
+      function drawBetween(q) {
+        const keep = [camX, camY, T];
+        const nodes = [];
+        if (q < 1 && last) {
+          if (Math.abs(camX - last.cam[0]) + Math.abs(camY - last.cam[1]) < 60) {
+            camX = last.cam[0] + (camX - last.cam[0]) * q;
+            camY = last.cam[1] + (camY - last.cam[1]) * q;
+          }
+          T -= 1 - q;
+          R.forEach(line => line.forEach(o => {
+            if (o.lx === undefined || Math.abs(o.x - o.lx) + Math.abs(o.y - o.ly) > 60) return;
+            nodes.push([o, o.x, o.y]);
+            o.x = o.lx + (o.x - o.lx) * q;
+            o.y = o.ly + (o.y - o.ly) * q;
+          }));
+        }
+        try { asSeen(draw, q); } finally {
+          [camX, camY, T] = keep;
+          nodes.forEach(([o, u, v]) => { o.x = u; o.y = v; });
+        }
+      }
+
       function loop(now) {
         requestAnimationFrame(loop); // lo primero: un error al dibujar no debe parar el juego
-        acc += Math.min(100, now - (t || now));
+        let dt = Math.min(100, now - (t || now));
         t = now;
-        while (acc >= 16.6) {
+        // A 60 Hz (o 30, o 20) se da un número justo de pasos por imagen; el reloj del navegador
+        // baila un poco y sin esto unas veces daría dos pasos y otras ninguno
+        if (dt < 60) rate += (dt - rate) * 0.05;
+        const whole = Math.round(rate / STEP);
+        const even = whole > 0 && Math.abs(rate - whole * STEP) < 1.2;
+        const steps = Math.round(dt / STEP);
+        if (even && steps && Math.abs(dt - steps * STEP) < 5) dt = steps * STEP;
+        acc += dt;
+        watchSpeed(dt);
+        while (acc >= STEP - 0.01) {
+          if (!inMenu) {
+            last = { p: p.map((_, i) => drawn(i)), cam: [camX, camY] };
+            R.forEach(line => line.forEach(o => { o.lx = o.x; o.ly = o.y; }));
+          }
           step();
           if (!inMenu) {
-            cuerda();
-            updateFx();
+            asSeen(() => {
+              if (!won && !gameOver) followCam();
+              cuerda();
+              updateFx();
+            });
           }
-          acc -= 16.6;
+          acc = Math.max(0, acc - STEP);
         }
-        if (netMode && isHost && !inMenu && now - lastBroadcast >= 30) {
+        if (netMode && isHost && !inMenu && now - lastBroadcast >= 45) {
           lastBroadcast = now;
-          broadcast({
-            type: 'state',
-            race,
-            winner,
-            count,
-            boxes,
-            peels,
-            seq: ++netSeq,
-            ts: performance.now(),
-            map,
-            lv,
-            T,
-            p,
-            food,
-            fail,
-            lives,
-            inv,
-            pw,
-            pot,
-            ropeLen,
-            note,
-            gateState,
-            btnState,
-            crumbleState,
-            shiftState,
-            trapState,
-            gameOver,
-            won,
-            syncState
-          });
+          broadcast(packState());
         }
         if (inMenu) drawHero(now);
-        else draw();
+        else drawBetween(even ? 1 : Math.min(1, acc / STEP));
+      }
+
+      // Si el equipo no llega a dibujar fluido, se baja la nitidez hasta que llegue
+      let slowness = 0;
+      let sharp = 2;
+      let speedN = 0;
+      let speedWas = 0;
+      function watchSpeed(dt) {
+        if (inMenu || document.hidden || sharp <= 0.75) return;
+        slowness += (dt - slowness) * 0.03;
+        if (++speedN < 150) return;
+        speedN = 0;
+        if (slowness < 21) return;
+        // Si bajar no sirvió de nada (pantallas a 30 Hz), se deja como estaba
+        if (speedWas && slowness > speedWas * 0.93) {
+          sharp = 0;
+          speedWas = 0;
+        } else {
+          speedWas = slowness;
+          sharp = viewScale > 1.5 ? 1.5 : viewScale > 1 ? 1 : 0.75;
+        }
+        resizeView();
       }
 
       // ---- Barra de pruebas: solo aparece si la dirección termina en ?sim ----
@@ -4821,7 +5864,8 @@
           let dir = a.x < lead - 110 || a.x <= lead + 150 ? 1 : -1;
           if (gi >= 0) {
             const mine = L.buttons.filter(bt => bt.gateIdx === gi);
-            const dx = mine[i % mine.length].x - a.x;
+            const st = L.stars.filter((q, j) => q[2] === gi && !got[j]);
+            const dx = (mine.length ? mine[i % mine.length].x : st.length ? st[0][0] : a.x) - a.x;
             dir = Math.abs(dx) > 14 ? Math.sign(dx) : 0;
           }
           const near = L.k.some(([s]) => a.x + 55 > s && a.x - 10 < s + 35)
