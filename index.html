@@ -1245,7 +1245,6 @@
       let shiftState = {};
       let trapState = {};
       let snaps = []; // últimos estados del host, para mover a los demás con fluidez
-      let hist = [];  // por dónde fue mi animal, para compararlo con el host
       let ping = 0;
       let netSeq = 0;
       let lastSeq = 0;
@@ -1515,7 +1514,12 @@
 
       function inputOf(i) {
         if (i === 0) return myInput();
-        if (netMode && peerSlots[i]) return peerSlots[i].input;
+        if (netMode && peerSlots[i]) {
+          const slot = peerSlots[i];
+          const c = guestConns.find(q => q.peer === slot.id);
+          if (c && c.fast && c.fast.readyState === 'open' && performance.now() - slot.at > 600) return { l: 0, r: 0, u: 0 };
+          return slot.input;
+        }
         const [, l, r, u] = C[i];
         return { l: k[l] ? 1 : 0, r: k[r] ? 1 : 0, u: k[u] ? 1 : 0 };
       }
@@ -2250,6 +2254,7 @@
             } else if (data.type === 'input') {
               if (data.n <= slot.n) return;
               slot.n = data.n;
+              slot.at = performance.now();
               slot.input = { l: data.l ? 1 : 0, r: data.r ? 1 : 0, u: data.u ? 1 : 0 };
             } else if (data.type === 'reset') {
               restartLevel();
@@ -2336,7 +2341,6 @@
             lastSeq = 0;
             ping = 0;
             snaps = [];
-            hist = [];
             myNetId = conn.relay ? conn.peer : me.id;
             // Se queda un solo camino abierto
             if (conn.relay) {
@@ -2396,36 +2400,16 @@
               if (map !== data.map || lv !== data.lv) setLevel(data.map, data.lv);
               T = data.T;
               const now = performance.now();
-              if (jump) { snaps = []; hist = []; }
+              if (jump) snaps = [];
               snaps.push({ at: now, p: data.p.map(a => [a.x, a.y]) });
               if (snaps.length > 30) snaps.shift();
               data.p.forEach((a, i) => {
                 const b = p[i];
-                // Encima de otro, trepando o caído manda el host; si no, mando yo
-                a.free = i === mySlotIndex && !(data.T - a.onT < 10) && !a.climb && !data.fail && !(LEVELS[lv].flat && a.y > 290);
-                a.host = [a.x, a.y];
                 if (!b || jump) return;
                 a.x = b.x;
                 a.y = b.y;
-                if (a.free) Object.assign(a, { vx: b.vx, vy: b.vy, g: b.g });
               });
               p = data.p;
-              const me = p[mySlotIndex];
-              if (me && me.free && hist.length) {
-                // Se compara con donde yo estaba hace un viaje de ida y vuelta, no con donde estoy ahora
-                const then = hist.filter(h => h.at <= now - ping).pop() || hist[0];
-                const ex = me.host[0] - then.x;
-                const ey = me.host[1] - then.y;
-                const far = Math.hypot(ex, ey);
-                if (far > 110) {
-                  Object.assign(me, { x: me.host[0], y: me.host[1], vy: 0 });
-                  hist = [];
-                } else if (far > 6) {
-                  me.x += ex * 0.15;
-                  me.y += ey * 0.15;
-                  hist.forEach(h => { h.x += ex * 0.15; h.y += ey * 0.15; });
-                }
-              }
               if (jump) {
                 R = [];
                 [camX, camY] = computeTargetCam();
@@ -2802,24 +2786,6 @@
         }
       }
 
-      // Invitado: mi animal responde al instante y luego se ajusta a lo que diga el host
-      function predict(a) {
-        const L = LEVELS[lv];
-        const inp = myInput();
-        const d = inp.r - inp.l;
-        a.vx += (d * 3.8 * (a.slow > 0 ? 0.5 : 1) / (1 + a.f * 0.04) - a.vx) * (a.g ? 0.25 : 0.07);
-        if (inp.u && a.g) a.vy = -(10.5 - a.f * 0.08) * (L.flat && map === 5 ? 0.83 : 1);
-        a.vy += L.flat && map === 5 ? 0.35 : 0.5;
-        a.px = a.x;
-        a.py = a.y;
-        a.x += a.vx;
-        a.y += a.vy;
-        a.g = false;
-        solid(a);
-        hist.push({ at: performance.now(), x: a.x, y: a.y });
-        if (hist.length > 90) hist.shift();
-      }
-
       function step() {
         if (inMenu) return;
         if (netMode && !isHost) {
@@ -2833,14 +2799,13 @@
           }
           if (snaps.length) {
             // Los demás se dibujan un instante atrás, entre dos estados reales
-            const at = performance.now() - (hostConn && fastOpen(hostConn) ? 80 : 180);
+            const at = performance.now() - (hostConn && fastOpen(hostConn) ? 45 : 120);
             let j = snaps.findIndex(q => q.at > at);
             if (j < 0) j = snaps.length - 1;
             const A0 = snaps[Math.max(0, j - 1)];
             const B0 = snaps[j];
             const q = B0.at > A0.at ? Math.max(0, Math.min(1, (at - A0.at) / (B0.at - A0.at))) : 1;
             p.forEach((a, i) => {
-              if (a.free && !won && !gameOver) return predict(a);
               const u = A0.p[i];
               const v = B0.p[i];
               if (!u || !v) return;
