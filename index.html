@@ -2557,6 +2557,9 @@
       let res = null;         // último nivel superado: [mapa, nivel, pasos, cuándo]
       let seenRes = '';
       let resNote = '';       // lo que se cuenta de él al empezar el siguiente
+      let party = 0;          // pasos que le quedan a la celebración en la meta
+      let act = 0;            // qué número toca
+      let acts = [];          // los que aún no han salido
       let run = null;         // mapa entero seguido: { m, next, sum }
       const clockText = (steps, fine) => {
         const t = Math.floor(steps / 6); // décimas
@@ -2821,15 +2824,17 @@
           tx = Math.max(me.x - VIEW_W + 60, Math.min(me.x - 60, tx));
           ty = Math.max(me.y - VIEW_H + 60, Math.min(me.y - 90, ty));
         }
+        if (party) ty = Math.min(ty, L.goalY - VIEW_H * 0.76); // que el título no tape al grupo
         if (L.tall && VIEW_W > L.worldW) tx = (L.worldW - VIEW_W) / 2; // el pozo, en el centro
         else tx = Math.max(0, Math.min(maxCamX, tx));
-        return [tx, Math.max(minCamY, Math.min(maxCamY, ty))];
+        return [tx, Math.max(party ? -1e9 : minCamY, Math.min(maxCamY, ty))];
       }
 
       function followCam() {
         const [tx, ty] = computeTargetCam();
-        camX += (tx - camX) * 0.09;
-        camY += (ty - camY) * 0.09;
+        const quick = party ? 0.16 : 0.09; // en la fiesta no hay que perderse nada
+        camX += (tx - camX) * quick;
+        camY += (ty - camY) * quick;
       }
 
       let bossZoom = 0; // en el móvil la cámara se aleja para que quepan el jefe y las placas
@@ -3084,6 +3089,7 @@
       function reset() {
         const L = LEVELS[lv];
         fail = 0;
+        party = 0;
         startT = T;
         count = race ? 180 : 0;
         useBtn.classList.toggle('hidden', !race);
@@ -3775,7 +3781,7 @@
           c: Object.entries(crumbleState).map(([i, q]) => [+i, q.phase === 'gone' ? 1 : 0, q.timer]),
           h: Object.entries(shiftState).filter(([, q]) => q.on).map(([i, q]) => [+i, r2(q.offset)]),
           t: Object.entries(trapState).map(([i, q]) => [+i, q.t, q.open]),
-          w: [fail, inv, count, closeT, r2(ropeLen), pot.sin, pot.largo, syncState.locked ? 1 : 0, syncState.dir],
+          w: [fail, inv, count, closeT, r2(ropeLen), pot.sin, pot.largo, syncState.locked ? 1 : 0, syncState.dir, party, act],
           e: peels.map(q => [Math.round(q.x), Math.round(q.y)]),
           i: liftState.map(r2),
           b: crates.map(q => [r2(q.x), r2(q.y), r2(q.vy), q.s]),
@@ -3832,8 +3838,9 @@
         floodState = d.o || [];
         flipState = d.j || [];
         let locked;
-        [fail, inv, count, closeT, ropeLen, pot.sin, pot.largo, locked, syncState.dir] = d.w;
+        [fail, inv, count, closeT, ropeLen, pot.sin, pot.largo, locked, syncState.dir, party = 0, act = 0] = d.w;
         syncState.locked = !!locked;
+        if (!ACTS[act]) act = 0;
 
         // Pasos míos que el host todavía no conocía
         const seen = d.p[mySlotIndex] ? d.p[mySlotIndex][6] : 0;
@@ -5370,8 +5377,7 @@
           const rest = p.map((_, i) => i).filter(i => !order.includes(i)).sort((q, w) => p[w].x - p[q].x);
           order = order.concat(rest);
           order.forEach((i, pos) => { cup[i] = (cup[i] || 0) + CUP[pos]; });
-          won = true;
-          showEnd();
+          startParty();
         }
       }
 
@@ -5425,6 +5431,10 @@
       function advance() {
         T++;
 
+        if (party) {
+          stepParty();
+          return;
+        }
         if (race && count > 0) {
           if (--count === 0) say('¡Ya!');
           return;
@@ -5671,17 +5681,7 @@
           fail = 60;
           lives--;
           p.forEach(a => { a.vy += 4; });
-        } else if (p.every(a => a.done)) {
-          res = [map, lv, T - startT, T];
-          if (lv < LEVELS.length - 1) {
-            lv++;
-            lives = MAX_TRIES;
-            reset();
-          } else {
-            won = true;
-            showEnd();
-          }
-        }
+        } else if (p.every(a => a.done)) startParty();
       }
 
       // ---- POR DÓNDE PASA LA CUERDA ----
@@ -5873,7 +5873,7 @@
       }
 
       function cuerda() {
-        if (race || cut()) {
+        if (race || show || cut()) {
           R = [];
           return;
         }
@@ -6063,7 +6063,7 @@
         const rana = nom === 'Rana';
         const beak = nom === 'Pingüino' || nom === 'Pollito' || nom === 'Búho';
 
-        if (a.g) ovalFill('rgba(20,27,48,.28)', [a.x, a.y + 17, 18 + a.f * 1.1, 4.5]);
+        if (a.g && !s.plain) ovalFill('rgba(20,27,48,.28)', [a.x, a.y + 17, 18 + a.f * 1.1, 4.5]);
 
         x.save();
         x.translate(a.x, a.y + 17);
@@ -7702,7 +7702,7 @@
       let dawn = 0;
       function darkness() {
         const L = LEVELS[lv];
-        dawn += ((bossState || (L.boss && p.some(a => a.x > L.boss.x0 - 60)) ? 1 : 0) - dawn) * 0.03;
+        dawn += ((show || bossState || (L.boss && p.some(a => a.x > L.boss.x0 - 60)) ? 1 : 0) - dawn) * 0.03;
         if (dawn > 0.98) return;
         x.globalAlpha = 1 - dawn;
         const cx = p.reduce((s, a) => s + a.x, 0) / p.length;
@@ -7734,6 +7734,609 @@
         }
         dot(gx + 2.5, gy - 76, 6, INK);
         dot(gx + 2.5, gy - 76, 4, '#ffc83d');
+      }
+
+      // ---- FIESTA EN LA META ----
+      // Al llegar todos, la partida se detiene un momento y el equipo hace un número cómico.
+      // El host decide cuál y cuánto le queda; el dibujo y los sonidos los pone cada aparato.
+      const GATHER = 22; // lo que tardan en ponerse en fila junto a la bandera
+      const partyLen = () => (race || lv === LEVELS.length - 1 ? 225 : 172);
+      const partyT = () => partyLen() - party;
+      const smooth = q => { const u = Math.max(0, Math.min(1, q)); return u * u * (3 - 2 * u); };
+      const wobble = k => (k < 0 ? 0 : Math.exp(-k / 8) * Math.cos(k * 0.45)); // rebote de gelatina
+      const PAPERS = ['#ff4757', '#ffc83d', '#3ddc63', '#38bdf8', '#c9a7ff'];
+
+      function startParty() {
+        const last = lv === LEVELS.length - 1;
+        if (!race && last) act = 0; // el baile, para cuando se completa el mapa
+        else {
+          // No se repite ninguno hasta haberlos visto todos
+          let left = acts.filter(q => !race || ACTS[q].race);
+          if (!left.length) {
+            acts = ACTS.map((_, i) => i).slice(1).filter(q => q !== act);
+            left = acts.filter(q => !race || ACTS[q].race);
+          }
+          act = left[T % left.length];
+          acts = acts.filter(q => q !== act);
+        }
+        party = partyLen();
+        inv = 0;
+        closeT = 0;
+        syncState = { locked: false, dir: 0, ratio: 1 };
+      }
+
+      // El sitio de cada uno: en fila, sin salirse de la repisa de la meta
+      let room = null;
+      function stage() {
+        const L = LEVELS[lv];
+        const key = `${race} ${map} ${lv}`;
+        if (!room || room.key !== key) {
+          const list = ropeWalls(L.goalX - 300, L.goalX + 300, L.goalY - 40, L.goalY + 40, false);
+          const free = u => list.some(([a, b, w]) => Math.abs(b - L.goalY) < 4 && a <= u && a + w >= u)
+            && !list.some(([a, b, w, h]) => b < L.goalY - 6 && b + h > L.goalY - 30 && a < u + 14 && a + w > u - 14);
+          let lo = 0;
+          let hi = 0;
+          while (lo < 230 && free(L.goalX - lo - 6)) lo += 6;
+          while (hi < 210 && free(L.goalX + hi + 6)) hi += 6;
+          room = { key, lo: L.goalX - Math.max(70, lo), hi: L.goalX + Math.max(70, hi) };
+        }
+        const who = race && order.length === p.length ? order.slice().reverse() : p.map((_, i) => i).sort((a, b) => p[a].x - p[b].x);
+        const apart = race ? 0.6 : 0; // quien ganó la carrera, un poco separado del resto
+        const slots = Math.max(1, who.length - 1 + apart);
+        const gap = Math.min(52, (room.hi - room.lo - 40) / slots);
+        const x0 = Math.max(room.lo + 20, Math.min(room.hi - 20 - gap * slots, L.goalX - gap * slots / 2));
+        const at = [];
+        const slot = [];
+        who.forEach((i, j) => {
+          slot[i] = j;
+          at[i] = x0 + gap * (j + (j === who.length - 1 ? apart : 0));
+        });
+        const m = race ? who.length - 1 : who.length; // cuántos hacen el número
+        return { who, at, slot, m, x0, x1: x0 + gap * (m - 1), cx: x0 + gap * slots / 2, span: gap * slots, floor: L.goalY, side: Math.max(8, Math.min(x0 - room.lo, room.hi - x0 - gap * slots) - 14) };
+      }
+
+      function stepParty() {
+        const to = stage();
+        p.forEach((a, i) => {
+          a.px = a.x += (to.at[i] - a.x) * 0.2;
+          a.py = a.y += (to.floor - 17 - a.y) * 0.2;
+          a.vx = a.vy = 0;
+          a.g = true;
+          a.climb = false;
+        });
+        if (party > 1) {
+          party--;
+          return;
+        }
+        if (ghost) return; // el siguiente nivel lo pone el host
+        const spent = partyLen();
+        party = 0;
+        if (!race) res = [map, lv, T - startT - spent, T];
+        if (race || lv === LEVELS.length - 1) {
+          startT += spent; // el reloj se queda en lo que tardaron en llegar
+          won = true;
+          showEnd();
+        } else {
+          lv++;
+          lives = MAX_TRIES;
+          reset();
+        }
+      }
+
+      function dance(u, odd) {
+        const b = u / 24 * Math.PI + (odd ? Math.PI : 0); // hay uno que siempre va al revés
+        const s = Math.sin(b);
+        const move = Math.floor(u / 96) % 3;
+        if (move === 0) return { r: s * 0.3, x: s * 8, y: -Math.abs(s) * 7, face: s };
+        if (move === 1) return { sx: 1 - Math.cos(b * 2) * 0.13, sy: 1 + Math.cos(b * 2) * 0.17, x: Math.cos(b) * 7, face: Math.cos(b) };
+        return { y: -Math.abs(s) * 30, r: Math.floor(b / Math.PI) % 2 ? TAU * smooth(mod(b / Math.PI, 1)) : 0, at: 20 };
+      }
+
+      // Cada número: `pose` dice cómo está el animal del puesto `j` de `n` cuando han pasado `u` pasos
+      const ACTS = [
+        {
+          title: '¡Mapa superado!',
+          pose: (u, j, n) => ({ ...dance(u, j === n - 1), shades: true }),
+          cues: () => [0, 96].map(u => [u, 'disco']).concat([[186, 'aplauso']]),
+          live(u, S) {
+            if (u % 34 === 10) burst(S.cx + Math.sin(u * 7) * 150, S.floor - 130 - Math.cos(u * 3) * 40, 20, PAPERS, 4);
+          },
+          back(u, S) {
+            const on = smooth(u / 20);
+            x.fillStyle = `rgba(24,12,58,${0.62 * on})`;
+            x.fillRect(camX - 60, camY - 60, VIEW_W + 120, VIEW_H + 120);
+            const by = S.floor - 124 - (1 - smooth(u / 34)) * 170;
+            ['255,71,87', '61,220,99', '56,189,248', '255,200,61'].forEach((c, i) => {
+              const u0 = S.cx + Math.sin(u * 0.045 + i * 1.6) * 170;
+              x.fillStyle = `rgba(${c},${0.26 * on})`;
+              x.beginPath();
+              poly([[S.cx, by], [u0 - 34, S.floor], [u0 + 34, S.floor]]);
+              x.fill();
+              ovalFill(`rgba(${c},${0.5 * on})`, [u0, S.floor + 2, 36, 7]);
+            });
+            x.strokeStyle = INK;
+            x.lineWidth = 3;
+            x.beginPath();
+            x.moveTo(S.cx, by);
+            x.lineTo(S.cx, by - 600);
+            x.stroke();
+            dot(S.cx, by, 21, INK);
+            dot(S.cx, by, 18, '#c9d3ea');
+            x.save();
+            x.beginPath();
+            x.arc(S.cx, by, 18, 0, TAU);
+            x.clip();
+            for (let r = -3; r < 3; r++) for (let c = -4; c < 4; c++) {
+              const w = mod(c * 7 + u * 0.35, 56) - 28;
+              x.fillStyle = ['#ffffff', '#8fa3cf', '#ffd98a', '#a9e5ff'][mod(r * 3 + c, 4)];
+              x.fillRect(S.cx + w * Math.cos(r * 0.45), by + r * 6 + 1, 5, 4.4);
+            }
+            x.restore();
+          }
+        },
+        {
+          title: '¡Hinchados de orgullo!',
+          go: (j, n) => 58 + j * Math.min(7, 26 / n),
+          pose(u, j, n) {
+            const go = this.go(j, n);
+            const side = j % 2 ? 1 : -1;
+            if (u < go) {
+              const q = (Math.floor(u / 16) + smooth(mod(u, 16) / 9)) / 3.7; // tres soplidos
+              const s = Math.min(1, q);
+              return { sx: 1 + s * 0.8, sy: 1 + s * 0.7, y: -s * 26 + Math.sin(u * 0.13 + j) * 4 * s, r: Math.sin(u * 0.17 + j * 2) * 0.13 * s, at: 20, mood: '' };
+            }
+            const v = (u - go) / 46;
+            if (v < 1) {
+              const w = 1 - v;
+              return { x: Math.sin(v * 13) * 95 * w * side, y: -26 * w - Math.sin(v * Math.PI) * 105 + Math.sin(v * 21) * 22 * w, r: v * TAU * 3 * side, at: 20, sx: 0.8 + w, sy: 0.8 + w * 0.9, mood: 'sad' };
+            }
+            const k = u - go - 46;
+            return { sx: 1 + wobble(k) * 0.45, sy: 1 - wobble(k) * 0.55, mood: k < 26 ? 'sad' : 'win' };
+          },
+          cues(n) {
+            const out = [0, 16, 32].map((u, i) => [u, 'infla', 1, 1 + i * 0.25]);
+            for (let j = 0; j < n; j++) out.push([this.go(j, n), 'desinfla', 0.8, 1 + (j % 4) * 0.16], [this.go(j, n) + 46, 'plof', 0.7, 1 + (j % 3) * 0.2]);
+            return out;
+          },
+          live(u, S) {
+            S.who.slice(0, S.m).forEach((i, j) => {
+              const v = u - this.go(j, S.m);
+              if (v < 0 || v > 44 || u % 2) return;
+              const q = this.pose(u, j, S.m);
+              bits.push({ x: S.at[i] + q.x, y: S.floor - 20 + q.y, vx: Math.random() - 0.5, vy: Math.random() - 0.5, r: 3 + Math.random() * 3, c: 'rgba(255,255,255,.8)', life: 18, float: true });
+            });
+          }
+        },
+        {
+          title: '¡El premio era una tarta!',
+          race: other => `Y para ${other || 'los demás'}, tarta`,
+          hit: (j, n) => 20 + j * Math.min(14, 56 / n),
+          boom(n) { return this.hit(n - 1, n) + 40; },
+          pose(u, j, n) {
+            const k = u - this.hit(j, n);
+            const side = j % 2 ? -1 : 1; // hacia dónde lo empuja
+            const boom = wobble(u - this.boom(n));
+            if (k < 0) return { y: -Math.abs(Math.sin(u * 0.33 + j)) * 6, face: -side * 0.8 };
+            return { r: side * 0.5 * wobble(k), cream: k, mood: '', face: side * 0.5 * wobble(k * 0.5), sx: 1 + boom * 0.5, sy: 1 - boom * 0.62, y: -Math.max(0, wobble(u - this.boom(n) - 7)) * 10 };
+          },
+          cues(n) {
+            const out = [];
+            for (let j = 0; j < n; j++) out.push([this.hit(j, n), 'tarta', 1, 1 + (j % 3) * 0.15]);
+            return out.concat([[this.boom(n) - 26, 'silba'], [this.boom(n), 'tarta', 1, 0.6], [this.boom(n) + 1, 'plof', 1, 0.6], [this.boom(n) + 14, 'trombon']]);
+          },
+          live(u, S) {
+            for (let j = 0; j < S.m; j++) if (Math.floor(this.hit(j, S.m)) === u) burst(S.at[S.who[j]], S.floor - 28, 12, ['#fffaf0', '#ffffff', '#ffd9e4'], 3.4);
+            if (Math.floor(this.boom(S.m)) === u) for (let q = S.x0; q <= S.x1 + 1; q += 34) burst(q, S.floor - 24, 16, ['#fffaf0', '#ffffff', '#ffd9e4', '#d79a55'], 5);
+          },
+          front(u, S) {
+            for (let j = 0; j < S.m; j++) {
+              const k = this.hit(j, S.m) - u;
+              if (k > 0 && k < 18) pie(S.at[S.who[j]] - (j % 2 ? -1 : 1) * k * 24, S.floor - 28 - Math.sin(k / 18 * Math.PI) * 26, 1, (j % 2 ? -1 : 1) * (1.4 - k * 0.12));
+            }
+            const k = this.boom(S.m) - u;
+            if (k > 0 && k < 26) pie((S.x0 + S.x1) / 2, S.floor - 40 - k * k * 0.8, Math.max(3.4, (S.x1 - S.x0 + 60) / 46), Math.sin(k * 0.4) * 0.06);
+          }
+        },
+        {
+          title: '¡Muertos de la alegría!',
+          race: other => (other ? `${other} ya no puede más` : 'Los demás ya no pueden más'),
+          fall: (j, n) => 30 + j * 8 + (j === n - 1 && n > 1 ? 34 : 0),
+          pose(u, j, n) {
+            const k = u - this.fall(j, n);
+            const last = j === n - 1;
+            if (k < 0) {
+              if (!j) return { r: Math.sin(u * 0.24) * 0.16 * smooth(u / 24), mood: '', blink: u > 12 && u % 18 < 11 };
+              if (last && k > -34) return { face: Math.sin((k + 34) * 0.24), mood: '', y: k > -32 && k < -26 ? -5 : 0 };
+              return { y: -Math.abs(Math.sin(u * 0.25 + j)) * 5 };
+            }
+            const q = Math.min(1, k / 13);
+            return { r: 1.5 * q * q - (k > 13 ? 0.22 * Math.exp((13 - k) / 5) * Math.abs(Math.sin((k - 13) * 0.5)) : 0), y: -15 * q, mood: 'sad' };
+          },
+          cues(n) {
+            const out = [[12, 'bosteza']];
+            for (let j = 0; j < n; j++) out.push([this.fall(j, n) + 11, 'toc', 1, 1 + (j % 5) * 0.12]);
+            return out.concat([[this.fall(n - 1, n) + 26, 'ronca']]);
+          },
+          front(u, S) {
+            const k = u - this.fall(S.m - 1, S.m) - 24;
+            if (k < 0) return;
+            for (let j = 0; j < S.m; j++) for (const w of [0, 24]) {
+              const v = mod(k + j * 13 + w, 48);
+              x.globalAlpha = Math.min(1, (48 - v) / 16);
+              bigText('z', S.at[S.who[j]] + 30 + v * 0.35 + Math.sin(v * 0.2) * 4, S.floor - 38 - v * 0.9, 11 + v * 0.2);
+              x.globalAlpha = 1;
+            }
+          }
+        },
+        {
+          title: '¡A la conga!',
+          pose(u, j, n, S) {
+            const b = u / 24;
+            const kick = Math.floor(b) % 4 === 3 ? Math.sin(mod(b, 1) * Math.PI) : 0;
+            const way = Math.cos(u * 0.045) < 0 ? -1 : 1;
+            return { x: Math.sin(u * 0.045) * Math.min(60, S.side), y: -Math.abs(Math.sin(b * Math.PI)) * 5 - kick * 9, r: kick * 0.42 * -way, walk: 900 + u * 1.9, face: way * 0.9, hat: PAPERS[j % 5] };
+          },
+          cues: () => [[0, 'conga'], [96, 'conga']],
+          live(u, S) {
+            if (u % 96 === 72) burst(S.cx, S.floor - 90, 22, PAPERS, 4.4);
+          }
+        },
+        {
+          title: '¡Propulsión a frijoles!',
+          race: other => (other ? `${other} comió frijoles` : 'Los demás comieron frijoles'),
+          go: (j, n) => 34 + j * Math.min(6, 24 / n),
+          pose(u, j, n) {
+            const v = u - this.go(j, n);
+            if (v < 0) {
+              const q = smooth(u / 28);
+              return { x: Math.sin(u * 2.3 + j) * 2.4 * q, sx: 1 + 0.24 * q, sy: 1 - 0.3 * q, blink: q > 0.2, mood: '' };
+            }
+            if (v < 27) return { y: -v * v * 0.8 - v * 5, sx: 0.84, sy: 1.22, mood: 'sad' };
+            if (v < 44) return { y: -900, mood: 'sad' };
+            if (v < 58) return { y: -50 * (58 - v), r: Math.PI, at: 20, sx: 0.88, sy: 1.16, mood: 'sad' };
+            const k = v - 58;
+            return { sx: 1 + wobble(k * 0.7) * 0.7, sy: 1 - wobble(k * 0.7) * 0.78, mood: k < 30 ? 'sad' : 'win' };
+          },
+          cues(n) {
+            const out = [[6, 'aprieta']];
+            for (let j = 0; j < n; j++) out.push([this.go(j, n), 'gases', 1, 1 + (j % 4) * 0.22], [this.go(j, n) + 58, 'plof', 0.8, 1 + (j % 3) * 0.2]);
+            return out.concat([[this.go(0, n) + 34, 'silba']]);
+          },
+          live(u, S) {
+            S.who.slice(0, S.m).forEach((i, j) => {
+              const v = Math.floor(u - this.go(j, S.m));
+              if (v >= 0 && v < 16) {
+                const y = S.floor + this.pose(u, j, S.m).y - 6;
+                for (let c = 0; c < (v < 3 ? 5 : 1); c++) bits.push({ x: S.at[i] + Math.random() * 14 - 7, y, vx: Math.random() * 3 - 1.5, vy: Math.random() * -0.6, r: 7 + Math.random() * 8, c: ['rgba(164,206,78,.85)', 'rgba(126,176,60,.8)'][c % 2], life: 40 + Math.random() * 20, float: true });
+              }
+              if (v === 58) {
+                shake = Math.max(shake, 7);
+                for (const d of [-1, 1]) bits.push({ x: S.at[i] + d * 14, y: S.floor - 4, vx: d * 2, vy: -0.8, r: 6, c: 'rgba(255,255,255,.8)', life: 22, float: true });
+              }
+            });
+          }
+        },
+        {
+          title: '¡Sin presumir!',
+          race: other => `A ${other || 'los demás'}, un zapatazo`,
+          pose(u, j, n) {
+            if (u < 40) return { y: -Math.abs(Math.sin(u * 0.2 + j * 0.7)) * 15, r: Math.sin(u * 0.2 + j) * 0.12 };
+            const k = u - 94 - j * Math.min(5, 24 / n);
+            if (k < 0) return { sx: 1.45, sy: 0.2, mood: 'sad' };
+            return { sx: 1 + 0.5 * wobble(k), sy: 1 - 0.8 * wobble(k), y: -Math.max(0, Math.sin(k * 0.24)) * 26 * Math.exp(-k / 14), mood: '', face: Math.sin(k * 0.3) };
+          },
+          cues(n) {
+            const out = [[22, 'silba'], [40, 'pisa'], [58, 'trombon', 0.7]];
+            for (let j = 0; j < n; j++) out.push([94 + j * Math.min(5, 24 / n), 'boing', 0.9, 1 + (j % 5) * 0.15]);
+            return out;
+          },
+          live(u, S) {
+            if (u !== 40) return;
+            shake = 20;
+            for (const d of [-1, 1]) for (let c = 0; c < 9; c++) bits.push({ x: (d < 0 ? S.x0 - 40 : S.x1 + 50), y: S.floor - 4 - c, vx: d * (1 + Math.random() * 4), vy: -Math.random() * 1.6, r: 5 + Math.random() * 6, c: 'rgba(255,255,255,.8)', life: 34, float: true });
+          },
+          front(u, S) {
+            const cx = (S.x0 + S.x1) / 2;
+            const w = S.x1 - S.x0 + 96;
+            if (u < 40) ovalFill(`rgba(20,27,48,${0.4 * smooth(u / 40)})`, [cx, S.floor + 1, w * 0.55 * smooth(u / 40) + 1, 8]);
+            const up = u < 40 ? Math.pow(Math.max(0, 40 - u) / 14, 2) * 420 : u > 72 ? Math.pow((u - 72) / 16, 2) * 300 : 0;
+            if (up < 1100) shoe(cx + (u > 44 && u < 70 ? Math.sin(u * 0.6) * 5 : 0), S.floor - 6 - up, w);
+          }
+        },
+        {
+          title: '¡Digan «queso»!',
+          pose(u, j) {
+            const k = Math.min(u, 46);
+            const pop = smooth((k - 26) / 10);
+            if (u > 60) return { y: -Math.abs(Math.sin(u * 0.2 + j * 0.8)) * 9 };
+            return [{ r: -0.26 * pop, face: -1 }, { sx: 1 - 0.18 * pop, sy: 1 + 0.24 * pop, face: 0.6 }, { r: 0.3 * pop, face: 1 }, { sx: 1 + 0.2 * pop, sy: 1 - 0.16 * pop, mood: '', blink: pop > 0.5 }][j % 4];
+          },
+          cues: () => [[0, 'cuenta', 0.7], [15, 'cuenta', 0.7], [30, 'cuenta', 0.7], [46, 'foto'], [62, 'risa']],
+          front(u, S) {
+            if (u < 45) bigText(String(3 - Math.floor(u / 15)), S.cx, S.floor - 100 - smooth(mod(u, 15) / 8) * 6, 38);
+          },
+          over(u, S) {
+            const flash = (u - 46) / 22;
+            if (flash >= 0 && flash < 1) {
+              x.fillStyle = `rgba(255,255,255,${0.9 * (1 - flash)})`;
+              x.fillRect(0, 0, VIEW_W, VIEW_H);
+            }
+            if (u > 56) snapshot(u - 56, S);
+          }
+        }
+      ];
+
+      // ---- Utilería de la fiesta ----
+      function pie(px, py, s, rot) {
+        x.save();
+        x.translate(px, py);
+        x.rotate(rot);
+        x.scale(s, s);
+        x.lineWidth = 5 / Math.sqrt(s);
+        x.strokeStyle = INK;
+        x.lineJoin = 'round';
+        const crust = () => { x.beginPath(); poly([[-20, 0], [20, 0], [14, 11], [-14, 11]]); };
+        const cream = () => { x.beginPath(); oval(-11, -2, 8, 7); oval(11, -2, 8, 7); oval(0, -5, 12, 9); };
+        crust(); x.stroke();
+        cream(); x.stroke();
+        crust(); x.fillStyle = '#d79a55'; x.fill();
+        cream(); x.fillStyle = '#fffaf0'; x.fill();
+        dot(0, -14, 4.6, INK);
+        dot(0, -14, 3.2, '#ff3b5c');
+        x.restore();
+      }
+
+      // El zapato que baja del cielo: `w` es lo que mide la suela
+      function shoe(cx, by, w) {
+        const l = cx - w / 2;
+        const h = Math.min(120, 62 + w * 0.16);
+        x.lineJoin = 'round';
+        x.strokeStyle = INK;
+        x.lineWidth = 4;
+        // Pantalón y calcetín
+        const leg = Math.min(96, w * 0.44);
+        x.fillStyle = '#34508f';
+        x.fillRect(l + 10, by - h - 1400, leg, 1378);
+        x.strokeRect(l + 10, by - h - 1400, leg, 1378);
+        x.fillStyle = '#ff4757';
+        x.fillRect(l + 16, by - h - 24, leg - 12, 40);
+        x.fillStyle = '#ffffff';
+        x.fillRect(l + 16, by - h - 14, leg - 12, 8);
+        x.strokeRect(l + 16, by - h - 24, leg - 12, 40);
+        // Zapato
+        x.beginPath();
+        x.moveTo(l + 4, by - 10);
+        x.lineTo(l + 8, by - h + 8);
+        x.lineTo(l + 14 + leg, by - h + 8);
+        x.quadraticCurveTo(l + w * 0.62, by - h * 0.62, l + w - 26, by - h * 0.6);
+        x.quadraticCurveTo(l + w + 10, by - h * 0.5, l + w, by - 10);
+        x.closePath();
+        x.fillStyle = '#8a4d1e';
+        x.fill();
+        x.stroke();
+        ovalFill('rgba(255,255,255,.28)', [l + w - 34, by - h * 0.46, 18, 6, 0.1]);
+        x.strokeStyle = '#ffe9c4';
+        for (let j = 0; j < 3; j++) {
+          x.beginPath();
+          x.moveTo(l + leg + 6 + j * 13, by - h * 0.86 + j * 7);
+          x.lineTo(l + leg + 20 + j * 13, by - h * 0.62 + j * 4);
+          x.stroke();
+        }
+        x.strokeStyle = INK;
+        rr(l, by - 13, w + 2, 13, 5);
+        x.fillStyle = '#3a2413';
+        x.fill();
+        x.stroke();
+      }
+
+      // La foto que sale después del flash, con alguien colándose delante
+      function snapshot(k, S) {
+        const w = Math.min(340, VIEW_W * 0.74);
+        const h = w * 0.74;
+        const s = smooth(k / 9) * (1 + wobble(k) * 0.12);
+        x.save();
+        x.translate(VIEW_W / 2, Math.min(VIEW_H * 0.63, VIEW_H - h * 0.56 - 12));
+        x.rotate(-0.06);
+        x.scale(s, s);
+        rr(-w / 2, -h / 2, w, h, 6);
+        x.fillStyle = '#ffffff';
+        x.strokeStyle = INK;
+        x.lineWidth = 4;
+        x.fill();
+        x.stroke();
+        const [a, b, ww, hh] = [-w / 2 + 12, -h / 2 + 12, w - 24, h - 48];
+        x.save();
+        x.beginPath();
+        x.rect(a, b, ww, hh);
+        x.clip();
+        const low = b + hh - 34;
+        x.save();
+        x.translate(a, b);
+        backdrop(art(), ww, hh, 40, 0, 60);
+        x.restore();
+        ground([a - 20, low, ww + 40, 80], art(), a, a + ww, b + hh);
+        const rest = Math.max(1, S.m - 1);
+        const big = Math.min(1.7, ww * 0.62 / (rest * 40));
+        const gap = Math.min(76, ww * 0.62 / rest);
+        const looks = [{ blink: true, face: 0.6 }, { mood: 'win', r: 0.3 }, { mood: 'sad', r: -1.45, y: -14 }, { mood: 'win', y: -22 }];
+        S.who.forEach((i, j) => {
+          if (j === S.m - 1) return; // ese es el que se cuela
+          const q = looks[j % 4];
+          x.save();
+          x.translate(a + 8 + gap * (j + 0.5), low + 4 + (q.y || 0) * big);
+          x.rotate(q.r || 0);
+          x.scale(big, big);
+          animal({ x: 0, y: -17, vx: 0, vy: 0, g: true, f: 0 }, A[sk[i] % A.length], { ...q, plain: true });
+          x.restore();
+        });
+        x.save();
+        x.translate(a + ww - 26, b + hh + 34);
+        x.rotate(-0.34);
+        x.scale(3.5, 3.5);
+        animal({ x: 0, y: -17, vx: 0, vy: 0, g: true, f: 0 }, A[sk[S.who[S.m - 1]] % A.length], { mood: 'win', face: -0.6, plain: true });
+        x.restore();
+        x.restore();
+        x.strokeStyle = INK;
+        x.lineWidth = 2;
+        x.strokeRect(a, b, ww, hh);
+        x.fillStyle = INK;
+        x.font = '600 17px Fredoka,sans-serif';
+        x.textAlign = 'center';
+        x.fillText(`${MAP_META[map].name} · Nivel ${lv + 1}`, 0, h / 2 - 13);
+        x.textAlign = 'left';
+        x.restore();
+      }
+
+      // Un animal con la pose del número: girado, estirado, con sombrero o con la cara llena de nata
+      function dancer(a, i, s, q) {
+        const high = Math.min(1, Math.max(0, -(q.y || 0)) / 160);
+        ovalFill(`rgba(20,27,48,${0.28 * (1 - high * 0.7)})`, [a.x + (q.x || 0), a.y + 17, (18 + a.f * 1.1) * (1 - high * 0.5) * (q.sx || 1), 4.5 * (1 - high * 0.4)]);
+        const walk = q.walk || 0;
+        const face = q.face === undefined ? s.face || 0 : q.face;
+        const skin = A[sk[i] % A.length];
+        x.save();
+        x.translate(a.x + (q.x || 0), a.y + 17 + (q.y || 0) - (q.at || 0));
+        x.rotate(q.r || 0);
+        x.scale(q.sx || 1, q.sy || 1);
+        x.translate(0, q.at || 0);
+        x.save();
+        x.translate(-walk, 0);
+        animal({ x: walk, y: -17, vx: walk ? 1 : 0, vy: 0, g: true, f: a.f }, skin, { face, sq: 0, blink: q.blink || s.blink > 222, mood: q.mood === undefined ? 'win' : q.mood, plain: true });
+        x.restore();
+        const hx = face * 2.5;
+        const m = hx + face * 2.5;
+        x.strokeStyle = INK;
+        x.lineJoin = 'round';
+        x.lineWidth = 2.5;
+        if (q.hat) {
+          x.beginPath();
+          poly([[hx - 11, -41], [hx + 11, -41], [hx + 1, -66]]);
+          x.fillStyle = q.hat;
+          x.fill();
+          x.stroke();
+          x.beginPath();
+          poly([[hx - 7.5, -48], [hx + 7.8, -48], [hx + 5.4, -54], [hx - 4.8, -54]]);
+          x.fillStyle = '#ffffff';
+          x.fill();
+          dot(hx + 1, -67, 5.4, INK);
+          dot(hx + 1, -67, 3.4, '#ffffff');
+        }
+        if (q.crown) {
+          x.beginPath();
+          poly([[hx - 13, -39], [hx - 15, -56], [hx - 7, -48], [hx, -60], [hx + 7, -48], [hx + 15, -56], [hx + 13, -39]]);
+          x.fillStyle = '#ffc83d';
+          x.fill();
+          x.stroke();
+          dot(hx, -45, 2.6, '#ff3b5c');
+        }
+        if (q.shades) {
+          const rana = skin[0] === 'Rana';
+          const ey = rana ? -40 : -27;
+          const ex = rana ? 10 : 7.4;
+          x.fillStyle = '#12131c';
+          x.fillRect(m - ex, ey - 4, ex * 2, 2.6);
+          for (const d of [-1, 1]) {
+            rr(m + d * ex - 6.6, ey - 5, 13.2, 9.6, 4);
+            x.fillStyle = '#12131c';
+            x.fill();
+            x.fillStyle = 'rgba(255,255,255,.75)';
+            x.fillRect(m + d * ex - 4, ey - 3, 4, 1.8);
+          }
+        }
+        if (q.cream !== undefined) {
+          const blob = [[m - 10, -30, 8, 7], [m + 10, -29, 8, 7], [m, -34, 11, 7], [m - 7, -20, 9, 7], [m + 8, -20, 8, 7], [m, -26, 12, 10]];
+          const drip = Math.min(9, q.cream * 0.12);
+          blob.push([m - 9, -15 + drip * 0.6, 3.4, 4 + drip * 0.5], [m + 5, -14 + drip, 3.4, 4 + drip * 0.6]);
+          x.lineWidth = 4;
+          x.beginPath();
+          blob.forEach(o => oval(...o));
+          x.stroke();
+          ovalFill('#fffaf0', ...blob);
+          if (q.cream > 16) { // asoman los ojos
+            const shut = q.cream % 40 < 5;
+            for (const d of [-1, 1]) ovalFill('#1a1a2a', [m + d * 6.6, -28, 3.2, shut ? 0.8 : 4]);
+          }
+          dot(m, -21, 4.4, INK);
+          dot(m, -21, 3, '#ff3b5c');
+        }
+        x.restore();
+      }
+
+      // ---- Lo que se ve y se oye de la fiesta en este aparato ----
+      let show = null;
+      let closeUp = 0;
+      const showU = () => show.t - GATHER + T - Math.ceil(T); // también entre un paso y el siguiente
+      function stepShow() {
+        if (party) {
+          const t = partyT();
+          if (!show || show.act !== act) {
+            const S = stage();
+            show = { act, t, heard: t - 1, cues: CALM ? [[0, 'aplauso']] : ACTS[act].cues(S.m) };
+            if (t < 20) {
+              play('kazu');
+              if (!CALM) for (const d of [-1, 1]) burst(S.cx + d * 60, S.floor - 70, 22, PAPERS, 4.6);
+            }
+          }
+          show.t = Math.max(show.t, t); // en una sala el aviso del host puede llegar un poco atrás
+          const u = show.t - GATHER;
+          for (const [at, name, vol, extra] of show.cues) if (at > show.heard && at <= u && u - at < 12) play(name, vol, 30, extra);
+          if (!CALM && ACTS[act].live) for (let v = Math.max(show.heard + 1, u - 6); v <= u; v++) if (v >= 0) ACTS[act].live(v, stage());
+          show.heard = Math.max(show.heard, u);
+        } else if (won && show) show.t++;
+        else show = null;
+        const want = show && !CALM ? Math.max(0, Math.min(narrow ? 0.75 : 0.4, (VIEW_W - 40) / (stage().span + 170) - 1)) : 0;
+        closeUp += (want - closeUp) * 0.09;
+      }
+
+      // La cámara se acerca un poco al grupo
+      function lean() {
+        if (closeUp < 0.005) return;
+        // El punto fijo se elige para que el grupo acabe en el centro, sin enseñar lo que hay fuera del mapa
+        const fix = (at, want, size) => Math.max(0, Math.min(size, (at * (1 + closeUp) - want) / closeUp));
+        const u = fix(stage().cx - camX, VIEW_W / 2, VIEW_W);
+        const v = fix(LEVELS[lv].goalY - camY, VIEW_H * 0.8, VIEW_H);
+        x.translate(u, v);
+        x.scale(1 + closeUp, 1 + closeUp);
+        x.translate(-u, -v);
+      }
+
+      function drawShow() {
+        const S = stage();
+        const u = showU();
+        const num = ACTS[show.act];
+        if (!CALM && num.back && u > 0) num.back(u, S);
+        for (const i of S.who) {
+          const a = p[i];
+          const j = S.slot[i];
+          const boss = race && j === S.m; // quien ganó la carrera baila; los demás, lo que toque
+          let q;
+          if (CALM) q = { y: -Math.abs(Math.sin(u * 0.13)) * 4 };
+          else if (u < 0) q = { y: -Math.sin((u + GATHER) / GATHER * Math.PI) * 24 };
+          else q = boss ? dance(u, false) : num.pose(u, j, S.m, S);
+          if (boss) q.crown = true;
+          dancer(a, i, fx[i] || {}, q);
+        }
+        if (!CALM && num.front && u > 0) num.front(u, S);
+      }
+
+      function showTitle(my) {
+        const u = showU();
+        const num = ACTS[show.act];
+        if (!CALM && num.over && !race) num.over(u, stage());
+        const t = u + GATHER;
+        const s = CALM ? 1 : smooth(t / 9) * (1 + wobble(t - 6) * 0.25);
+        const time = Math.max(0, T - startT - t);
+        x.save();
+        x.translate(VIEW_W / 2, my);
+        x.scale(s, s);
+        x.rotate(CALM ? 0 : Math.sin(t * 0.09) * 0.025);
+        x.translate(-VIEW_W / 2, -my);
+        const size = Math.max(40, 25 / cssScale); // que se lea también en el móvil
+        fitText(race ? `¡Ganó ${nameOf(order[0])}!` : num.title, VIEW_W / 2, my, size);
+        x.restore();
+        x.globalAlpha = smooth((t - 14) / 10);
+        fitText(race ? num.race(order.length === 2 ? nameOf(order[1]) : '') : `${lv === LEVELS.length - 1 ? 'Último nivel' : `Nivel ${lv + 1}`} en ${clockText(time, true)}`, VIEW_W / 2, my + size * 0.8, size / 2);
+        x.globalAlpha = 1;
       }
 
       // ---- Efectos (solo visuales; cada dispositivo calcula los suyos) ----
@@ -7893,7 +8496,38 @@
         corta: v => { puff(3600, 1800, 0.05, 0.4 * v, 0, 'bandpass'); puff(3000, 1500, 0.06, 0.4 * v, 0.08, 'bandpass'); },
         ata: v => tune([440, 587], 0.07, 0.12, 0.14 * v),
         derrumbe: v => { puff(400, 60, 0.7, 0.9 * v); tone(90, 36, 0.6, 0.36 * v, 0, 'sine'); },
-        gancho: v => { tone(200, 700, 0.12, 0.17 * v, 0, 'sawtooth'); tone(700, 240, 0.18, 0.12 * v, 0.12); }
+        gancho: v => { tone(200, 700, 0.12, 0.17 * v, 0, 'sawtooth'); tone(700, 240, 0.18, 0.12 * v, 0.12); },
+        // La fiesta de la meta
+        kazu: v => [392, 523, 659, 784, 659, 1047].forEach((f, i) => tone(f * 0.9, f, i > 4 ? 0.34 : 0.12, 0.2 * v, i * 0.1 + (i > 4 ? 0.06 : 0), 'sawtooth')),
+        aplauso: v => { for (let i = 0; i < 26; i++) puff(1300 + Math.random() * 900, 900, 0.04, (0.26 + Math.random() * 0.3) * v, i * 0.055 + Math.random() * 0.04, 'bandpass'); },
+        disco: v => {
+          for (let i = 0; i < 4; i++) {
+            tone(130, 46, 0.12, 0.34 * v, i * 0.4, 'sine');
+            puff(7000, 6000, 0.05, 0.1 * v, i * 0.4 + 0.2, 'highpass');
+          }
+          [110, 220, 131, 262, 147, 294, 131, 262].forEach((f, i) => tone(f, f, 0.16, 0.12 * v, i * 0.2, 'sawtooth'));
+          [659, 0, 784, 659, 0, 880, 784, 0].forEach((f, i) => f && tone(f, f, 0.14, 0.06 * v, i * 0.2, 'square'));
+        },
+        conga: v => {
+          [220, 0, 220, 330, 0, 220, 330, 330].forEach((f, i) => f && tone(f, f * 0.8, 0.1, 0.24 * v, i * 0.2, 'sine'));
+          [523, 523, 523, 659].forEach((f, i) => tone(f * 0.95, f, i > 2 ? 0.3 : 0.16, 0.1 * v, i * 0.4, 'sawtooth'));
+          puff(1400, 700, 0.12, 0.4 * v, 1.2, 'bandpass');
+        },
+        infla: (v, q) => { puff(500 * q, 1300 * q, 0.2, 0.36 * v, 0, 'bandpass'); tone(170 * q, 300 * q, 0.2, 0.16 * v, 0, 'sine'); },
+        desinfla: (v, q) => { for (let i = 0; i < 9; i++) tone((780 - i * 62) * q, (700 - i * 62) * q, 0.08, 0.14 * v, i * 0.075, 'sawtooth'); puff(2600, 700, 0.7, 0.16 * v, 0, 'bandpass'); },
+        plof: (v, q) => { puff(700 * q, 90, 0.14, 0.7 * v); tone(190 * q, 60, 0.13, 0.3 * v, 0, 'sine'); },
+        tarta: (v, q) => { puff(1700 * q, 200, 0.18, 0.8 * v); tone(330 * q, 90, 0.12, 0.36 * v, 0, 'sine'); puff(900, 300, 0.2, 0.2 * v, 0.1, 'bandpass'); },
+        silba: v => tone(1900, 380, 0.42, 0.11 * v, 0, 'sine'),
+        trombon: v => [311, 294, 277, 262, 254, 262, 250].forEach((f, i) => tone(f * 1.02, f * 0.97, i > 2 ? 0.17 : 0.2, 0.2 * v, i > 2 ? 0.66 + (i - 3) * 0.13 : i * 0.22, 'sawtooth')),
+        bosteza: v => { tone(300, 520, 0.18, 0.12 * v); tone(520, 170, 0.5, 0.12 * v, 0.16); },
+        toc: (v, q) => { tone(560 * q, 300 * q, 0.07, 0.3 * v, 0, 'square'); puff(700, 160, 0.09, 0.5 * v); },
+        ronca: v => { puff(180, 460, 0.5, 0.5 * v, 0, 'bandpass'); tone(68, 96, 0.5, 0.2 * v, 0, 'sawtooth'); tone(1050, 760, 0.42, 0.06 * v, 0.62, 'sine'); },
+        aprieta: v => { for (let i = 0; i < 9; i++) tone(170 + i * 26, 185 + i * 26, 0.05, 0.13 * v, i * 0.055); },
+        gases: (v, q) => { for (let i = 0; i < 7; i++) tone((104 - i * 5) * q, (76 - i * 4) * q, 0.055, 0.26 * v, i * 0.05, 'sawtooth'); puff(420, 160, 0.36, 0.4 * v); },
+        pisa: v => { puff(420, 50, 0.6, 1 * v); tone(120, 34, 0.5, 0.5 * v, 0, 'sine'); puff(1600, 200, 0.14, 0.5 * v); },
+        boing: (v, q) => { tone(160 * q, 620 * q, 0.1, 0.22 * v, 0, 'sine'); tone(620 * q, 240 * q, 0.18, 0.16 * v, 0.1, 'sine'); },
+        foto: v => { puff(6000, 3000, 0.03, 0.26 * v, 0, 'highpass'); puff(4500, 2500, 0.04, 0.26 * v, 0.07, 'highpass'); tone(2100, 3200, 0.5, 0.03 * v, 0.1, 'sine'); },
+        risa: v => [520, 470, 430, 400, 370].forEach((f, i) => tone(f, f * 0.8, 0.09, 0.12 * v, i * 0.12, 'square'))
       };
 
       // `gap`: milisegundos sin repetir el mismo sonido, para que nada retumbe
@@ -8000,7 +8634,7 @@
       function stepMusic() {
         if (!audio || audio.state !== 'running' || muted) return;
         const now = audio.currentTime;
-        const quiet = !musicOn || inMenu || won || gameOver || waiting() || paused || backAt > 0;
+        const quiet = !musicOn || inMenu || party || won || gameOver || waiting() || paused || backAt > 0;
         tunes.gain.setTargetAtTime(quiet ? 0 : fail || menuOpen ? 0.3 : 0.8, now, 0.15);
         if (quiet) { beatAtT = 0; return; }
         const song = !race && bossFight() ? BOSS_SONG : SONGS[art() % SONGS.length];
@@ -8076,7 +8710,7 @@
           if (now.close !== was.close && now.close > 0 && now.close < 6 && !won) play('cuenta', 0.6);
           if (now.order > was.order && !won) play('llega');
         }
-        if (now.fail || won || gameOver) return;
+        if (now.fail || party || won || gameOver) return;
 
         p.forEach((a, i) => {
           const q = was.p[i];
@@ -8183,6 +8817,8 @@
           introT = 200;
           fx = [];
           bits = [];
+          show = null;
+          closeUp = 0;
           document.documentElement.style.setProperty('--sky', MAP_META[art()].colors[0]);
         }
         if (!race) tally();
@@ -8193,7 +8829,7 @@
         }
         if (introT) introT--;
         if (shake) shake--;
-        if (fx.length !== p.length) fx = p.map(a => ({ combo: a.combo, face: 0, sq: 0, air: 0, f: a.f, blink: Math.random() * 230 | 0 }));
+        if (fx.length !== p.length) fx = p.map(a => ({ combo: a.combo, face: 0, sq: 0, air: 0, f: a.f, done: a.done, cheer: 0, blink: Math.random() * 230 | 0 }));
         p.forEach((a, i) => {
           const s = fx[i];
           s.face += ((Math.abs(a.vx) > 0.5 ? Math.sign(a.vx) : 0) - s.face) * 0.15;
@@ -8213,6 +8849,12 @@
           s.f = a.f;
           if (a.combo > s.combo) burst(a.x, a.y + 16, 9, ['#ffffff', '#ffc83d'], 2.4);
           s.combo = a.combo;
+          if (a.done && !s.done && !party) {
+            s.cheer = 34;
+            burst(a.x, a.y - 30, 14, PAPERS, 3.4);
+          }
+          s.done = a.done;
+          if (s.cheer) s.cheer--;
           s.blink = (s.blink + 1) % 230;
         });
         const mode = bossState ? bossState.m * 2 + (bossState.m === 1 && bossState.k > 14 ? 1 : 0) : 0;
@@ -8254,6 +8896,7 @@
         if (won && !CALM && bits.length < 120 && Math.random() < 0.6) {
           bits.push({ x: camX + Math.random() * VIEW_W, y: camY - 10, vx: Math.random() - 0.5, vy: 1.5, r: 4, c: ['#ff4757', '#ffc83d', '#3ddc63', '#38bdf8', '#c9a7ff'][Math.random() * 5 | 0], life: 260, float: true });
         }
+        stepShow();
         listen();
         bits = bits.filter(b => {
           b.x += b.vx;
@@ -8295,14 +8938,14 @@
           const text = (a.done ? '✓ ' : '') + name + (a.f ? (full ? ' · ANCLA' : ` · +${a.f} kg`) : '');
           const w = x.measureText(text).width + fs;
           const h = fs * 1.45;
-          let top = a.y - (A[sk[i] % A.length][3] === 'larga' ? 56 : 44) - h;
+          let top = a.y - (A[sk[i] % A.length][3] === 'larga' ? 56 : 44) - (race && order[0] === i ? 20 : 0) - h; // deja sitio a la corona
           // Con alguien encima, el nombre va a los pies para no taparle la cara
-          if (p.some(q => q.on === i && T - q.onT < 3)) top = a.y + 22;
+          if (show || p.some(q => q.on === i && T - q.onT < 3)) top = a.y + 22;
           // Si tapa a otra etiqueta, sube una fila
           for (let guard = 0; guard < 8; guard++) {
             const other = placed.find(q => Math.abs(q.x - a.x) < (q.w + w) / 2 + 2 && Math.abs(q.top - top) < h);
             if (!other) break;
-            top = other.top - h - 2;
+            top = show ? other.top + h + 2 : other.top - h - 2;
           }
           placed.push({ x: a.x, w, top });
           rr(a.x - w / 2, top, w, h, h / 2);
@@ -8372,11 +9015,11 @@
         x.font = '600 16px Fredoka,sans-serif';
         const mine = netMode ? mySlotIndex : 0;
         const label = race && p[mine]
-          ? `${p[mine].done ? order.indexOf(mine) + 1 : 1 + p.filter((a, i) => i !== mine && (a.done || a.x > p[mine].x)).length}.º de ${p.length} · Carrera ${lv + 1}`
+          ? `${p[mine].done || order.length === p.length ? order.indexOf(mine) + 1 : 1 + p.filter((a, i) => i !== mine && (a.done || a.x > p[mine].x)).length}.º de ${p.length} · Carrera ${lv + 1}`
           : `Nivel ${lv + 1}/${LEVELS.length}`;
         const lw = x.measureText(label).width;
         const hearts = race ? 0 : Math.max(MAX_TRIES, lives);
-        const clock = race ? '' : clockText(Math.max(0, T - startT));
+        const clock = race ? '' : clockText(Math.max(0, T - startT - (party ? partyT() : 0)));
         const cw = clock ? x.measureText(clock.replace(/\d/g, '0')).width + 12 : 0;
         const left = lw + 28 + hearts * 22 + cw;
         panel(12, left);
@@ -8464,6 +9107,7 @@
         ambient(art(), VIEW_W, VIEW_H, T);
 
         x.save();
+        lean();
         x.translate(-camX + (shake ? (Math.random() - 0.5) * shake * 0.7 : 0), -camY + (shake ? (Math.random() - 0.5) * shake * 0.7 : 0));
         const l = camX - 30;
         const r = camX + VIEW_W + 30;
@@ -8587,8 +9231,14 @@
           if (over) x.restore();
         }
         const mood = won ? 'win' : fail || gameOver ? 'sad' : '';
-        p.forEach((a, i) => {
+        if (show) drawShow();
+        else p.forEach((a, i) => {
           const s = fx[i] || {};
+          if (a.done && !fail && !CALM && (s.cheer || race)) {
+            // Al llegar, una voltereta; en la carrera, quien ya acabó baila mientras espera
+            dancer(a, i, s, s.cheer ? { r: TAU * smooth(1 - s.cheer / 34), at: 20, y: -Math.sin(s.cheer / 34 * Math.PI) * 16 } : { ...dance(T, i % 2), crown: order[0] === i });
+            return;
+          }
           if (inv > 0 && !fail && Math.floor(inv / 6) % 2) x.globalAlpha = 0.45; // recién reaparecidos
           animal(a, A[sk[i] % A.length], { face: s.face, sq: s.sq, blink: s.blink > 222, mood });
           x.globalAlpha = 1;
@@ -8602,15 +9252,19 @@
           x.restore();
           x.save();
           darkness();
+          lean();
           x.translate(-camX, -camY);
         }
-        nameTags();
+        if (!show || netMode || race) nameTags();
         if (netMode) shoutTags();
         x.restore();
 
         hud();
         const my = Math.max(134 + hudY, VIEW_H * 0.27, 60 / cssScale + 84); // siempre por debajo del botón del menú
-        if (race && count > 0) {
+        if (show) {
+          introT = 0;
+          if (party) showTitle(my);
+        } else if (race && count > 0) {
           introT = 0;
           fitText(`${MAP_META[map].name} · ${L.name}`, VIEW_W / 2, my - 58, 24);
           bigText(String(Math.ceil(count / 60)), VIEW_W / 2, my + 14, 80, '#ffc83d');
