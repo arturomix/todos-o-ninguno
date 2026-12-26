@@ -405,7 +405,7 @@
 
     .room-code-badge {
       padding: 2px 16px;
-      border: 3px dashed #1c2a4a;
+      border: 3px solid #1c2a4a;
       border-radius: 12px;
       background: var(--rope);
       color: #1c2a4a;
@@ -774,10 +774,20 @@
         transition: none !important;
       }
     }
-    #chat { position: absolute; left: 10px; top: 112px; z-index: 11; width: min(250px, 62%); display: flex; flex-direction: column; align-items: flex-start; gap: 4px; pointer-events: none; font-size: .85rem; line-height: 1.3; }
+    #chat { position: absolute; left: 10px; top: 120px; z-index: 11; width: min(250px, 62%); display: flex; flex-direction: column; align-items: flex-start; gap: 4px; pointer-events: none; font-size: .85rem; line-height: 1.3; }
     #chat button, #chat input { pointer-events: auto; }
     #chat-btn { width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--ink); background: rgba(255,255,255,.85); cursor: pointer; }
     #chat p { margin: 0; padding: 3px 10px; border-radius: 10px; background: rgba(20,27,48,.7); color: #fff; overflow-wrap: anywhere; }
+    #shouts { position: absolute; right: 10px; bottom: 10px; z-index: 11; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+    #shout-btn { width: 48px; height: 48px; padding: 0; border-radius: 50%; border: 3px solid var(--ink); background: #fff; font-size: 1.3rem; cursor: pointer; touch-action: manipulation; }
+    #shout-list { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 8px; border-radius: 16px; border: 3px solid var(--ink); background: rgba(255,255,255,.94); }
+    #shout-list button { min-height: 44px; padding: 4px 12px; font: inherit; font-weight: 600; color: var(--ink); background: #ffc83d; border: 2px solid var(--ink); border-radius: 12px; cursor: pointer; white-space: nowrap; touch-action: manipulation; }
+    #shout-list kbd { margin-right: 6px; font: inherit; opacity: .55; }
+    body.touch #shout-list kbd { display: none; }
+    #lv-note { margin-top: 8px; text-align: center; min-height: 1.4em; }
+    /* En el móvil va entre los botones, al lado del de saltar */
+    body.touch #shouts { position: fixed; z-index: 26; right: calc(104px + env(safe-area-inset-right, 0px)); bottom: calc(30px + env(safe-area-inset-bottom, 0px)); }
+    @media (orientation: landscape) and (max-height: 520px) { body.touch #shouts { right: calc(28px + env(safe-area-inset-right, 0px)); bottom: calc(104px + env(safe-area-inset-bottom, 0px)); } }
     #chat input { width: 100%; min-height: 38px; padding: 6px 10px; font-size: 16px; background: var(--card); }
   </style>
 </head>
@@ -817,6 +827,7 @@
             <output id="lv-value">Nivel 1 de 10</output>
             <button id="lv-plus" class="action-btn" type="button" aria-label="Nivel siguiente">+</button>
           </div>
+          <div id="lv-note" class="host-note"></div>
         </div>
 
         <div class="menu-card wide">
@@ -840,7 +851,8 @@
               </div>
               <div id="room-code-wrap" class="net-row hidden">
                 <span id="room-code-display" class="room-code-badge">----</span>
-                <button id="copy-code-btn" class="action-btn main" type="button">Copiar código</button>
+                <button id="share-btn" class="action-btn main" type="button">Enviar enlace</button>
+                <button id="copy-code-btn" class="action-btn" type="button">Copiar código</button>
               </div>
               <div id="net-status" class="net-status" role="status"></div>
               <button id="leave-room-btn" class="action-btn hidden" type="button" style="margin-top:10px;">Salir de la sala</button>
@@ -873,6 +885,11 @@
           <button id="chat-btn" type="button" aria-label="Chat (Enter)" title="Chat (Enter)">💬</button>
           <input id="chat-input" class="hidden" type="text" maxlength="80" placeholder="Mensaje y Enter" aria-label="Mensaje del chat" autocomplete="off" enterkeyhint="send">
           <div id="chat-log" role="log" style="display:flex;flex-direction:column;align-items:flex-start;gap:4px"></div>
+        </div>
+
+        <div id="shouts" class="hidden">
+          <div id="shout-list" class="hidden" role="group" aria-label="Avisos rápidos"></div>
+          <button id="shout-btn" type="button" aria-label="Avisos rápidos" title="Avisos rápidos" aria-expanded="false">📣</button>
         </div>
 
         <div id="net-banner" class="net-banner hidden" role="status"></div>
@@ -932,6 +949,7 @@
       const roomCodeWrap = document.getElementById('room-code-wrap');
       const roomCodeDisplay = document.getElementById('room-code-display');
       const copyCodeBtn = document.getElementById('copy-code-btn');
+      const shareBtn = document.getElementById('share-btn');
       const netStatus = document.getElementById('net-status');
 
       const IS_TOUCH = navigator.maxTouchPoints > 0 || matchMedia('(any-pointer: coarse)').matches;
@@ -952,8 +970,65 @@
       let lastSentInput = '';
       let inMenu = true;
       let isHost = true;
-      const VERSION = 7; // sube cuando cambia lo que se mandan los jugadores
-      const NET_HELP = 'Crea una sala y comparte el código, o escribe el que te pasaron.';
+      const VERSION = 8; // sube cuando cambia lo que se mandan los jugadores
+      const NET_HELP = 'Crea una sala y manda el enlace, o escribe el código que te pasaron.';
+      const HOLD = 45;           // segundos que se le guarda el sitio a quien se le corta
+      const BACK_LIMIT = 300000; // cuánto se intenta volver a la sala antes de rendirse
+      let paused = false;        // invitado: el host dejó el juego en segundo plano
+      let backAt = 0;            // invitado: cuándo se cortó la conexión que se está rehaciendo
+      let heard = 0;             // invitado: última vez que se supo del host
+      let justIn = false;        // acaba de entrar y aún no ha llegado cómo va la partida
+      let viaRelay = false;      // la última conexión fue por la reserva
+
+      // ---- LO QUE SE GUARDA EN ESTE NAVEGADOR ----
+      const SIM = /[?&]sim\b/.test(location.search);
+      function readStore(store, key) {
+        try { return JSON.parse(window[store].getItem(key)) || {}; } catch (err) { return {}; } // navegación privada
+      }
+      function writeStore(store, key, value) {
+        try {
+          if (value) window[store].setItem(key, JSON.stringify(value));
+          else window[store].removeItem(key);
+        } catch (err) { /* navegación privada */ }
+      }
+      // Avance: nombre, personaje, por dónde van y hasta dónde llegaron en cada mapa
+      const SAVE_KEY = 'todos-partida';
+      const saved = Object.assign({ far: {}, done: {}, rec: {} }, SIM ? {} : readStore('localStorage', SAVE_KEY));
+      let savedText = JSON.stringify(saved);
+      function remember() {
+        if (SIM) return;
+        const name = (playerName || '').trim();
+        saved.name = name === 'Jugador 1' ? '' : name;
+        if (skinPicked) saved.skin = mySkin;
+        if (!netMode) saved.n = n;
+        Object.assign(saved, { race, map, lv });
+        if (!inMenu && !race) {
+          saved.far[map] = Math.max(saved.far[map] || 0, lv);
+          if (won) saved.done[map] = 1;
+        }
+        if (JSON.stringify(saved) === savedText) return;
+        // Otra pestaña pudo llegar más lejos mientras tanto
+        const other = readStore('localStorage', SAVE_KEY);
+        for (const m in other.far) saved.far[m] = Math.max(saved.far[m] || 0, other.far[m]);
+        Object.assign(saved.done, other.done);
+        for (const q in other.rec) saved.rec[q] = Math.min(saved.rec[q] || Infinity, other.rec[q]);
+        savedText = JSON.stringify(saved);
+        writeStore('localStorage', SAVE_KEY, saved);
+      }
+      const resumeLevel = m => (race || saved.done[m] ? 0 : saved.far[m] || 0);
+
+      // La sala se recuerda solo en esta pestaña: así, al recargar, cada uno vuelve a su sitio
+      const ROOM_KEY = 'todos-sala';
+      const seat = readStore('sessionStorage', 'todos-sitio').id || Math.random().toString(36).slice(2, 12);
+      writeStore('sessionStorage', 'todos-sitio', { id: seat });
+      function keepRoom() {
+        writeStore('sessionStorage', ROOM_KEY, {
+          code: roomCode, host: isHost, run: !inMenu, race, map, lv, viaRelay, at: Date.now(),
+          slots: isHost ? peerSlots.slice(1).filter(s => s.seat).map(s => ({ seat: s.seat, name: s.name, skin: s.skin })) : []
+        });
+      }
+      // ¿Hay que esperar a alguien? En la carrera cada uno sigue por su cuenta
+      const waiting = () => netMode && !race && peerSlots.some(s => s.away);
       let playerName = 'Jugador 1';
       let flagSelect = null;
 
@@ -1151,7 +1226,7 @@
           ['La torre del molino', 'repisas viento balancin clave muroAlto', 'sube'],
           ['Picnic accidentado', 'foso catapulta huida'],
           ['La mina', 'colgado peso monstruo rayos', 'baja'],
-          ['La gran excursión', 'separados pila contrarreloj huida memoria']
+          ['La gran excursión', 'separados pila contrarreloj huida jefe']
         ],
         [ // Atardecer
           ['Viento a favor', 'ventilador relevo escalera'],
@@ -1163,7 +1238,7 @@
           ['Azoteas', 'moviles trampilla fantasmas balancin cajon', 'sube'],
           ['Vuelo sin motor', 'fantasma equilibrio puenteVivo huida'],
           ['La hora dorada', 'pozos rayos peso doble', 'baja'],
-          ['Último tren', 'huida separados memoria pila escalera']
+          ['Último tren', 'huida separados memoria pila jefe']
         ],
         [ // Costa
           ['Todos a la balsa', 'balsa relevo estrellas'],
@@ -1175,7 +1250,7 @@
           ['Marea alta', 'balsa teSubo memoria huida'],
           ['Cueva submarina', 'quiebra pozos monstruo', 'baja'],
           ['Acantilado', 'cajon trampilla globos balancin torreta', 'sube'],
-          ['Tormenta', 'goteras separados murallon huida contrarreloj']
+          ['Tormenta', 'goteras separados murallon huida jefe']
         ],
         [ // Volcán
           ['Corre, corre', 'puente relevo huida'],
@@ -1187,7 +1262,7 @@
           ['Mina abandonada', 'cueva foso equilibrio huida'],
           ['Sierras al rojo', 'sierra teSubo contrarreloj memoria'],
           ['Chimenea', 'viento fantasmas cajon lava muroAlto', 'sube'],
-          ['Erupción', 'goteras huida pila separados huida']
+          ['Erupción', 'goteras huida pila separados jefe']
         ],
         [ // Hielo
           ['Patinaje', 'patrulla cajaMuro globos'],
@@ -1199,7 +1274,7 @@
           ['Glaciar', 'elevador fantasmas clave balancin trampilla', 'sube'],
           ['Avalancha', 'rescate huida foso'],
           ['Bajo cero', 'pozos monstruo rayos doble', 'baja'],
-          ['La cumbre blanca', 'montana teSubo memoria huida pila']
+          ['La cumbre blanca', 'montana teSubo memoria huida jefe']
         ],
         [ // Espacio
           ['Primer portal', 'portal estrellas relevo'],
@@ -1211,7 +1286,7 @@
           ['Agujero negro', 'monstruo pozos peso', 'baja'],
           ['Paseo lunar', 'flotante equilibrio foso portal'],
           ['Ascensor espacial', 'elevador viento clave fantasmas lava', 'sube'],
-          ['Llamada a la Tierra', 'separados rayos huida memoria puenteVivo']
+          ['Llamada a la Tierra', 'separados rayos huida memoria jefe']
         ],
         [ // Jungla
           ['De liana en liana', 'liana relevo globos'],
@@ -1223,7 +1298,7 @@
           ['La gran piedra', 'huida teSubo memoria'],
           ['Copas de los árboles', 'trampilla lianas torreta balancin lava', 'sube'],
           ['Templo hundido', 'peso pozos monstruo rayos', 'baja'],
-          ['Corazón de la jungla', 'torre pila huida separados equilibrio']
+          ['Corazón de la jungla', 'torre pila huida separados jefe']
         ],
         [ // Noche
           ['Contar estrellas', 'estrellas relevo resorte'],
@@ -1235,7 +1310,7 @@
           ['Sonámbulos', 'puenteVivo semaforo equilibrio huida'],
           ['Campanario', 'viento balancin clave torreta muroAlto', 'sube'],
           ['Medianoche', 'pozos peso caida monstruo', 'baja'],
-          ['Hasta el amanecer', 'foso separados contrarreloj huida memoria']
+          ['Hasta el amanecer', 'foso separados contrarreloj huida jefe']
         ]
       ];
       // La carrera tiene sus propias pistas: nada de puertas ni esperas, y siempre algún atajo
@@ -1570,6 +1645,7 @@
         const fans = [], belts = [], drops = [], beams = [], stars = [], lifts = [], crates = [], portals = [], lights = [], chases = [], bounces = [], pads = [];
         const buttons = [], gates = [], spots = [], parts = [], blink = {}, live = {}, calls = [], flips = [], floods = [], loose = [];
         const facil = n < 3;
+        let boss = null;
         const ancho = Math.max(72, [104, 96, 88, 108, 100, 80, 92, 98][m] - n * 3) + (facil ? 14 : 0);
         const g = [44, 50, 40, 54, 46, 58, 48, 52][m] + Math.min(8, n) - (facil ? 8 : 0);
         let inicio = 0;
@@ -1807,6 +1883,14 @@
             x += 370;
           },
 
+          jefe() { // el final de cada mapa: una plaza con el jefe tapando la salida y un pozo detrás
+            Lg.push([x + 120, FLOOR - 84, 190]);
+            boss = { x0: x, x: x + 762, pit: x + 872, w: 150 };
+            x += 872;
+            suelo(150);
+            x += 60;
+          },
+
           // --- Para cualquiera ---
           semaforo() { lights.push([x + 40, 400, azar(0, 200)]); x += 470; },
           balsa() {
@@ -1973,7 +2057,7 @@
           b: B,
           l: Lg,
           crumble, shift, blink, traps, vines, springs, fans, belts, drops, beams, stars, lifts, crates, portals, lights, chases, bounces, pads, calls, flips, floods, loose, live,
-          gates, buttons, parts,
+          gates, buttons, parts, boss,
           spots: carrera ? [] : spots,
           boxSpots: carrera ? spots : []
         };
@@ -2007,6 +2091,38 @@
 
       // Estado de lo que se mueve en el nivel
       let lives = MAX_TRIES;
+      let startT = 0;         // en qué paso empezó este intento del nivel
+      let res = null;         // último nivel superado: [mapa, nivel, pasos, cuándo]
+      let seenRes = '';
+      let resNote = '';       // lo que se cuenta de él al empezar el siguiente
+      let run = null;         // mapa entero seguido: { m, next, sum }
+      const clockText = (steps, fine) => {
+        const t = Math.floor(steps / 6); // décimas
+        const m = Math.floor(t / 600);
+        const s = String(Math.floor(t / 10) % 60).padStart(2, '0');
+        return fine ? `${m}:${s},${t % 10}` : `${m}:${s}`;
+      };
+      // Cada uno apunta los récords en su aparato
+      function tally() {
+        const key = res ? res.join() : '';
+        if (key === seenRes) return;
+        seenRes = key;
+        if (!res) return;
+        const [m, l, time] = res;
+        const beat = (id, v) => {
+          const old = saved.rec[id];
+          if (!SIM && (!old || v < old)) saved.rec[id] = v;
+          return !old ? '' : v < old ? ' · ¡Nuevo récord!' : ` · Récord: ${clockText(old, true)}`;
+        };
+        resNote = `Nivel ${l + 1} en ${clockText(time, true)}${beat(m * 100 + l, time)}`;
+        if (!l) run = { m, next: 1, sum: time };
+        else if (run && run.m === m && run.next === l) { run.next++; run.sum += time; } else run = null;
+        if (run && run.next === MAPS[m].length) {
+          resNote += `\nTodo el mapa en ${clockText(run.sum, true)}${beat('m' + m, run.sum)}`;
+          run = null;
+        }
+        remember();
+      }
       let inv = 0;            // ratito sin daño después de perder una vida
       let safe = [];          // último sitio donde estaban todos a salvo
       let stuck = 0;
@@ -2019,6 +2135,8 @@
       let liftState = [];   // cuánto ha subido cada ascensor
       let crates = [];
       let chaseState = [];  // por dónde va lo que persigue: null = quieto, -1 = ya pasó
+      // El jefe: null = dormido; m = 0 pelea, 1 golpe, 2 mareado, 3 cayendo, 4 ya es puente
+      let bossState = null;
       let floodState = [];  // lo mismo para lo que sube o baja en los mapas verticales
       let flipState = [];   // balancines: 1 = la punta derecha abajo, -1 = la izquierda
       // Adelanto del invitado: mueve el juego al momento con sus teclas y, cuando llega lo que
@@ -2084,7 +2202,7 @@
 
       // Nunca junto a la meta. Los que duran 15 segundos piden, además, que queden
       // dos retos por delante y que el primero no sea de los de pararse a esperar
-      const WAITING = ['portal', 'ascensor', 'semaforo', 'doble', 'memoria', 'equilibrio', 'teSubo', 'separados', 'puenteVivo'];
+      const WAITING = ['portal', 'ascensor', 'semaforo', 'doble', 'memoria', 'equilibrio', 'teSubo', 'separados', 'puenteVivo', 'jefe'];
       function newPower(min) {
         const L = LEVELS[lv];
         const types = Object.keys(PW);
@@ -2231,6 +2349,7 @@
         let tx = avgX - VIEW_W * (L.tall ? 0.5 : L.flat ? 0.38 : 0.45);
         let ty = avgY - VIEW_H * 0.56;
         const me = netMode && p[mySlotIndex];
+        if (L.boss && bossFight()) tx = Math.min(avgX - VIEW_W * 0.25, (bossState.m === 2 ? bossState.x + 40 : L.boss.x) + (VIEW_W > 900 ? 190 : 110) - VIEW_W);
         if (race) {
           const f = me || p.reduce((best, a) => (a.x > best.x ? a : best));
           tx = f.x - VIEW_W * (me ? 0.38 : 0.6);
@@ -2251,6 +2370,7 @@
         camY += (ty - camY) * 0.09;
       }
 
+      let bossZoom = 0; // en el móvil la cámara se aleja para que quepan el jefe y las placas
       function resizeView() {
         const cssW = canvas.clientWidth;
         const cssH = canvas.clientHeight;
@@ -2265,6 +2385,7 @@
           VIEW_W = !portrait || n > 4 ? 800 : n > 3 ? 640 : Math.min(520, 960 * aspect);
           const L = LEVELS[lv];
           if (!netMode && !race && (L.tall || (L.loose && L.loose.length))) VIEW_W = Math.max(VIEW_W, L.tall ? 700 : 600);
+          VIEW_W += Math.max(0, 800 - VIEW_W) * bossZoom;
           VIEW_H = Math.min(1700, VIEW_W / aspect);
         }
         cssScale = Math.min(cssW / VIEW_W, cssH / VIEW_H);
@@ -2282,6 +2403,12 @@
       function setBanner(text) {
         netBanner.textContent = text;
         netBanner.classList.toggle('hidden', !text);
+      }
+      function syncBanner() {
+        const out = netMode ? peerSlots.filter((s, i) => s.away && i !== mySlotIndex).map(s => s.name) : [];
+        setBanner(backAt ? 'Se cortó la conexión. Volviendo a entrar...'
+          : paused ? 'En pausa: el host salió un momento del juego'
+          : out.length ? `Se le cortó la conexión a ${out.join(' y ')}. ${race ? 'Ya vuelve' : 'Esperando a que vuelva'}...` : '');
       }
 
       const chatBox = document.getElementById('chat');
@@ -2332,10 +2459,59 @@
         }
       });
 
+      // ---- AVISOS RÁPIDOS ----
+      // Un toque (o las teclas 1 a 6) y sale encima del muñeco, sin dejar de moverse
+      const SHOUTS = ['¡Espera!', '¡Salta!', '¡Ven!', '¡Ayuda!', '¡Ahora!', 'Jajaja'];
+      const SHOUT_TIME = 2600;
+      const shoutBox = document.getElementById('shouts');
+      const shoutBtn = document.getElementById('shout-btn');
+      const shoutList = document.getElementById('shout-list');
+      let shouts = []; // lo último que dijo cada uno: { c, at }
+      let shoutAt = -1e9;
+      function openShouts(open) {
+        shoutList.classList.toggle('hidden', !open);
+        shoutBtn.setAttribute('aria-expanded', open);
+      }
+      function showShout(i, c) {
+        if (!SHOUTS[c] || !(i >= 0 && i < MAX_PLAYERS)) return;
+        shouts[i] = { c, at: performance.now() };
+        play('grito', 1, 120, 1 + c * 0.09);
+      }
+      function sendShout(c) {
+        const now = performance.now();
+        if (!netMode || inMenu || now - shoutAt < 500) return;
+        shoutAt = now;
+        showShout(mySlotIndex, c);
+        if (isHost) broadcast({ type: 'shout', i: 0, c });
+        else if (hostConn && hostConn.open) hostConn.send({ type: 'shout', c });
+      }
+      SHOUTS.forEach((text, c) => {
+        const b = document.createElement('button');
+        const key = document.createElement('kbd');
+        b.type = 'button';
+        key.textContent = c + 1;
+        b.append(key, text);
+        b.onclick = () => {
+          b.blur();
+          openShouts(false);
+          sendShout(c);
+        };
+        shoutList.append(b);
+      });
+      shoutBtn.onclick = () => {
+        shoutBtn.blur();
+        openShouts(shoutList.classList.contains('hidden'));
+      };
+      addEventListener('keydown', e => {
+        const c = /^Digit[1-6]$/.test(e.code) ? +e.code[5] - 1 : -1;
+        if (c >= 0 && !e.repeat && !isFormField(e.target)) sendShout(c);
+      });
+
       function refreshStatus() {
         chatBox.classList.toggle('hidden', !netMode);
+        shoutBox.classList.toggle('hidden', !netMode);
         if (netMode) {
-          statusMsg.textContent = `v7 · Sala ${roomCode} · Eres el Jugador ${mySlotIndex + 1}` +
+          statusMsg.textContent = `v${VERSION} · Sala ${roomCode} · Eres el Jugador ${mySlotIndex + 1}` +
             (IS_TOUCH ? '' : (soloInRoom() ? ` · ${keysOf(0)}` : ' · Muévete con A / D / W o con las flechas'));
         } else {
           statusMsg.textContent = IS_TOUCH ? '' :
@@ -2404,12 +2580,13 @@
 
       function showEnd() {
         if (!gameoverOverlay.classList.contains('hidden')) return;
+        if (!race) tally();
         overlayTitle.textContent = race ? `¡Ganó ${nameOf(order[0])}!` : won ? '¡Lo lograron juntos!' : 'Se acabaron las vidas';
         overlayDesc.style.whiteSpace = 'pre-line';
         overlayDesc.textContent = race
           ? order.map((i, pos) => `${pos + 1}.º ${nameOf(i)} · +${CUP[pos]} · total ${cup[i] || 0}`).join('\n')
           : won
-          ? `Completaron los ${LEVELS.length} niveles de ${MAP_META[map].name}.`
+          ? `Completaron los ${LEVELS.length} niveles de ${MAP_META[map].name}.\n${resNote}`
           : 'Reinicien el nivel para intentarlo otra vez.';
         btnOverlayReset.textContent = race ? 'Siguiente carrera' : won ? 'Jugar otra vez' : 'Reiniciar nivel';
         gameoverOverlay.classList.remove('hidden');
@@ -2428,6 +2605,7 @@
         liftState = (L.lifts || []).map(() => 0);
         crates = (L.crates || []).map(newCrate);
         chaseState = (L.chases || []).map(() => null);
+        bossState = null;
         floodState = (L.floods || []).map(() => null);
         flipState = (L.flips || []).map(q => q[2] || 1);
       }
@@ -2435,6 +2613,7 @@
       function reset() {
         const L = LEVELS[lv];
         fail = 0;
+        startT = T;
         count = race ? 180 : 0;
         useBtn.classList.toggle('hidden', !race);
         peels = [];
@@ -2473,7 +2652,7 @@
         menuScreen.classList.add('hidden');
         gameScreen.classList.remove('hidden');
         hideOverlay();
-        setBanner('');
+        syncBanner();
         fxLv = -1; // vuelve a presentar el nivel
         refreshStatus();
         resizeView();
@@ -2515,7 +2694,13 @@
         if (netMode && isHost && !inMenu) broadcast({ type: 'paused', on: document.hidden });
       });
       addEventListener('pagehide', () => {
-        if (netMode) leaveRoom();
+        remember();
+        if (!netMode) return;
+        keepRoom(); // por si solo está recargando la página
+        dropLinks();
+      });
+      addEventListener('pageshow', e => {
+        if (e.persisted && netMode) location.reload();
       });
 
       const MAP_META = [
@@ -2537,6 +2722,15 @@
         });
       }
 
+      function wearSkin(j) {
+        mySkin = j;
+        skinPicked = true;
+        if (netMode && !isHost) return;
+        const same = netMode ? -1 : sk.indexOf(j, 1);
+        if (same > 0) sk[same] = sk[0]; // en la misma pantalla, que no haya dos iguales
+        sk[0] = j;
+      }
+
       function buildCharPicker() {
         charPicker.innerHTML = '';
         const grid = document.createElement('div');
@@ -2552,9 +2746,7 @@
           lbl.textContent = nom;
           btn.append(cvs, lbl);
           btn.onclick = () => {
-            mySkin = j;
-            skinPicked = true;
-            if (!netMode || isHost) sk[0] = j;
+            wearSkin(j);
             syncTouchSlots();
             markMySkin();
             sendProfile();
@@ -2585,7 +2777,7 @@
           btn.append(cvs, lbl, info);
           btn.onclick = () => {
             if (netMode && !isHost) return;
-            chooseLevel(idx, 0);
+            chooseLevel(idx, resumeLevel(idx)); // sigue por donde iban
             btn.blur();
           };
           mapPicker.appendChild(btn);
@@ -2606,7 +2798,7 @@
       const modeRace = document.getElementById('mode-race');
       function setMode(r) {
         race = r;
-        chooseLevel(map, 0);
+        chooseLevel(map, resumeLevel(map));
         updateLobby();
       }
       modeTeam.onclick = () => { setMode(false); modeTeam.blur(); };
@@ -2615,12 +2807,15 @@
       const lvMinus = document.getElementById('lv-minus');
       const lvPlus = document.getElementById('lv-plus');
       const lvValue = document.getElementById('lv-value');
+      const lvNote = document.getElementById('lv-note');
       lvMinus.onclick = () => { chooseLevel(map, lv - 1); lvMinus.blur(); };
       lvPlus.onclick = () => { chooseLevel(map, lv + 1); lvPlus.blur(); };
 
       function syncMapPicker() {
         const guest = netMode && !isHost;
         lvValue.textContent = `Nivel ${lv + 1} de ${LEVELS.length}`;
+        const best = race ? 0 : saved.rec[map * 100 + lv];
+        lvNote.textContent = race ? '' : (LEVELS[lv].name || '') + (best ? ` · Récord: ${clockText(best, true)}` : '');
         lvMinus.disabled = guest || lv <= 0;
         lvPlus.disabled = guest || lv >= LEVELS.length - 1;
         modeTeam.disabled = modeRace.disabled = guest;
@@ -2631,6 +2826,9 @@
         mapPicker.querySelectorAll('.map-card').forEach((c, i) => {
           c.classList.toggle('selected', i === map);
           c.setAttribute('aria-pressed', i === map);
+          const info = c.querySelector('small');
+          const far = race || saved.done[i] ? 0 : saved.far[i];
+          info.textContent = saved.done[i] && !race ? '✓ Completado' : far ? `Vas por el nivel ${far + 1}` : MAP_META[i].info || '10 niveles';
           c.disabled = race && i === CLIMB;
           c.style.opacity = c.disabled ? 0.4 : 1;
         });
@@ -2644,7 +2842,7 @@
           ? peerSlots.map((s, i) => ({
               skin: s.skin,
               name: s.name,
-              info: [i === 0 && 'Host', i === mySlotIndex && 'Tú'].filter(Boolean).join(' · ') || 'Conectado'
+              info: s.away ? 'Se le cortó. Esperando...' : [i === 0 && 'Host', i === mySlotIndex && 'Tú'].filter(Boolean).join(' · ') || 'Conectado'
             }))
           : Array.from({ length: n }, (_, i) => ({
               skin: sk[i],
@@ -2915,6 +3113,7 @@
             tell({ type: '_ok' });
             if (conn) return;
             const fresh = relayConn(f, link, tell);
+            fresh.metadata = { seat: m.seat };
             conns.set(f, fresh);
             admit(fresh);
             fresh.open = true;
@@ -2979,7 +3178,7 @@
           }
         });
         if (!r) return null;
-        const tell = (link, type) => r.send(link, { f: id, m: { type, at: Date.now() } });
+        const tell = (link, type) => r.send(link, { f: id, m: { type, at: Date.now(), ...(type === '_join' && { seat }) } });
         const beat = setInterval(() => {
           if (conn) {
             lastSentInput = ''; // repite las teclas por si se perdió la última
@@ -3037,7 +3236,7 @@
       function packState() {
         const slow = {
           race, map, lv, food: food.map(q => q.map(Math.round)), lives, pw: pw.map(q => [Math.round(q[0]), q[1], q[2]]), note, gameOver, won,
-          boxes: boxes.map(q => [q.x, q.t ? 1 : 0]), order, cup, got
+          boxes: boxes.map(q => [q.x, q.t ? 1 : 0]), order, cup, got, startT, res
         };
         const key = JSON.stringify(slow);
         if (key !== slowKey) {
@@ -3074,6 +3273,7 @@
           j: flipState
         };
         for (const q of ['g', 'c', 'h', 't', 'e', 'i', 'b', 'z', 'o', 'j']) if (!out[q].length) delete out[q];
+        if (bossState) out.u = ['m', 'hp', 'k', 'c', 'x', 'y', 'vy'].map(q => r2(bossState[q]));
         if (slowLeft > 0 || seq % 10 === 0) {
           slowLeft--;
           out.s = slow;
@@ -3093,7 +3293,9 @@
             setLevel(s.map, s.lv);
             clearLevel(LEVELS[lv]);
           }
-          ({ lives, pw, note, gameOver, won, order, cup, got } = s);
+          ({ lives, pw, note, gameOver, won, order, cup, got, startT, res } = s);
+          if (justIn) seenRes = res ? res.join() : ''; // eso fue antes de que yo entrara
+          justIn = false;
           food = s.food;
           boxes = s.boxes.map(([u, t]) => ({ x: u, t }));
           useBtn.classList.toggle('hidden', !race);
@@ -3115,6 +3317,7 @@
         liftState = d.i || [];
         crates = (d.b || []).map(([u, v, vy, k]) => ({ x: u, y: v, vy, s: k }));
         chaseState = d.z || [];
+        bossState = d.u ? Object.fromEntries(['m', 'hp', 'k', 'c', 'x', 'y', 'vy'].map((q, i) => [q, d.u[i]])) : null;
         floodState = d.o || [];
         flipState = d.j || [];
         let locked;
@@ -3149,7 +3352,7 @@
 
       // Un paso adelantado con mis teclas; los demás siguen con la última que se les conoce
       function foresee(inp) {
-        if (won || gameOver) return;
+        if (won || gameOver || waiting()) return;
         ghost = true;
         ghostInput = inp;
         try { advance(); } finally { ghost = false; }
@@ -3164,11 +3367,6 @@
         sentLog.push([inSeq, inp]);
         if (sentLog.length > 60) sentLog.shift();
         sendInput(inp);
-        if (netTick % 60 === 1 && hostConn && hostConn.open) {
-          const msg = { type: 'ping', t: performance.now() };
-          if (fastOpen(hostConn)) hostConn.fast.send(JSON.stringify(msg));
-          else hostConn.send(msg);
-        }
         // Sin noticias del host no se inventa la partida
         if (stateAt && performance.now() - stateAt < 700) foresee(inp);
         skew.forEach(q => {
@@ -3216,21 +3414,117 @@
           map,
           lv,
           flag: flagSelect ? flagSelect.value : 'ES',
-          slots: peerSlots.map(s => ({ id: s.id, name: s.name, skin: s.skin }))
+          slots: peerSlots.map(s => ({ id: s.id, name: s.name, skin: s.skin, ...(s.away && { away: 1 }) }))
         };
         broadcast(payload);
         setPlayerCount(peerSlots.length);
+        syncBanner();
       }
 
-      function leaveRoom(msg = `Saliste de la sala. ${NET_HELP}`) {
+      // ---- CORTES DE CONEXIÓN ----
+      // A quien se le corta se le guarda el sitio un rato, y su juego intenta volver solo
+      function dropSlot(slot) {
+        const idx = peerSlots.indexOf(slot);
+        if (idx < 1) return;
+        peerSlots.splice(idx, 1);
+        if (!inMenu && p.length > 2) {
+          p.splice(idx, 1);
+          safe.splice(idx, 1);
+          p.forEach(a => { a.on = -1; a.sep = {}; });
+          cup.splice(idx, 1);
+          order = order.filter(i => i !== idx).map(i => (i > idx ? i - 1 : i));
+          R = [];
+        }
+        broadcastLobby();
+      }
+
+      function hostBeat(now, slept) {
+        // Si este aparato estuvo dormido, ese rato no cuenta
+        guestConns.forEach(c => { c.heard += slept; });
+        peerSlots.forEach(s => { if (s.away) s.away += slept; });
+        let news = false;
+        guestConns.forEach(c => {
+          const s = peerSlots.find(q => q.id === c.peer);
+          if (!s || s.away || now - c.heard < (c.relay ? 20000 : 10000)) return;
+          s.away = now;
+          news = true;
+        });
+        if (news) broadcastLobby();
+        peerSlots.filter(s => s.away && now - s.away > (s.hold || HOLD) * 1000).forEach(s => {
+          const c = guestConns.find(q => q.peer === s.id);
+          guestConns = guestConns.filter(q => q !== c);
+          if (c) c.close();
+          dropSlot(s);
+          relayChat('Aviso', `${s.name} no volvió. Pueden seguir`);
+        });
+      }
+
+      function guestBeat(now, slept) {
+        if (!hostConn) return;
+        const msg = { type: 'ping', t: now };
+        if (fastOpen(hostConn)) hostConn.fast.send(JSON.stringify(msg));
+        else if (hostConn.open) hostConn.send(msg);
+        if (paused) heard = now;
+        const quiet = hostConn.relay ? 16000 : 8000;
+        if (slept) heard = Math.max(heard, now - quiet + 4000);
+        if (now - heard > quiet) joinAgain();
+      }
+
+      let beatAt = performance.now();
+      setInterval(() => {
+        const now = performance.now();
+        const gap = now - beatAt - 1000;
+        const slept = gap > 3000 ? gap : 0;
+        beatAt = now;
+        remember();
+        if (!netMode) return;
+        keepRoom();
+        if (isHost) hostBeat(now, slept);
+        else guestBeat(now, slept);
+      }, 1000);
+
+      // Suelta las conexiones sin dejar la sala
+      function dropLinks(wait) {
         const oldPeer = peer;
         const oldRelay = relay;
-        // Primero se olvida la conexión, para que sus eventos de cierre no vuelvan a entrar aquí
+        // Primero se olvidan, para que sus eventos de cierre no vuelvan a entrar aquí
         peer = null;
         relay = null;
         hostConn = null;
         guestConns = [];
+        const close = () => {
+          if (oldRelay) oldRelay.close();
+          try { if (oldPeer) oldPeer.destroy(); } catch (e) {}
+        };
+        if (wait) setTimeout(close, wait); // da tiempo a que salga el último mensaje
+        else close();
+      }
+
+      function joinAgain() {
+        if (!backAt) backAt = Date.now();
+        paused = false;
+        dropLinks();
+        syncBanner();
+        netStatus.textContent = `Se cortó la conexión. Volviendo a la sala ${roomCode}...`;
+        joinRoom(roomCode, true);
+      }
+
+      // Volvió internet: no hace falta esperar al siguiente intento
+      addEventListener('online', () => {
+        if (!netMode) return;
+        if (!isHost && backAt) joinAgain();
+        else if (isHost && peer && peer.open && !peer.destroyed) peer.disconnect(); // vuelve a darse de alta solo
+      });
+
+      function leaveRoom(msg = `Saliste de la sala. ${NET_HELP}`) {
+        // Avisa de que se va queriendo, para que nadie se quede esperando
+        if (isHost) broadcast({ type: 'closed' });
+        else if (hostConn && hostConn.open) hostConn.send({ type: 'bye' });
+        dropLinks(400);
+        writeStore('sessionStorage', ROOM_KEY, null);
         peerSlots = [];
+        backAt = 0;
+        paused = false;
         mySlotIndex = 0;
         roomCode = '';
         isHost = true;
@@ -3244,19 +3538,20 @@
         syncHostFlagPermission();
         setBanner('');
         if (!inMenu) goToMenu();
-        setPlayerCount(2);
-        if (oldRelay) oldRelay.close();
-        try { if (oldPeer) oldPeer.destroy(); } catch (e) {}
+        setPlayerCount(saved.n || 2);
       }
 
-      createRoomBtn.addEventListener('click', () => {
+      createRoomBtn.addEventListener('click', () => openRoomAs(genCode()));
+
+      // `old`: lo que se guardó de la sala, si es que se está volviendo a abrir tras recargar
+      function openRoomAs(code, old) {
         if (typeof Peer === 'undefined') {
           netStatus.textContent = 'No se pudo cargar PeerJS. Revisa tu conexión a internet.';
           return;
         }
         isHost = true;
-        roomCode = genCode();
-        setNetUI(true, roomCode, 'Creando sala...');
+        roomCode = code;
+        setNetUI(true, roomCode, old ? 'Volviendo a abrir la sala...' : 'Creando sala...');
         syncHostFlagPermission();
         try {
           peer = new Peer(PEER_PREFIX + roomCode, PEER_OPTS);
@@ -3276,32 +3571,63 @@
             input: { l: 0, r: 0, u: 0 }
           }];
           mySlotIndex = 0;
-          setNetUI(true, roomCode, `Sala lista. Comparte el código ${roomCode} con tus amigos.`);
+          setNetUI(true, roomCode, `Sala lista. Manda el enlace o el código ${roomCode} a tus amigos.`);
+          if (old) {
+            // Los que estaban vuelven solos: se les guarda el sitio
+            peerSlots.push(...old.slots.map(s => ({ ...s, id: '', away: performance.now(), input: { l: 0, r: 0, u: 0 } })));
+            broadcastLobby();
+            if (old.run) btnStart.onclick();
+          }
           updateLobby();
+          keepRoom();
         };
         peer.on('open', openRoom);
         const admit = conn => {
           conn.on('open', () => {
             if (peer !== me) return;
-            if (peerSlots.length >= MAX_PLAYERS) {
+            const tag = conn.metadata && conn.metadata.seat;
+            const mine = tag && peerSlots.find((s, i) => i && s.seat === tag);
+            if (!mine && peerSlots.length >= MAX_PLAYERS) {
               conn.send({ type: 'full' });
               setTimeout(() => conn.close(), 1000);
               return;
             }
             openFast(conn);
+            conn.heard = performance.now();
             guestConns.push(conn);
-            peerSlots.push({
-              id: conn.peer,
-              name: `Jugador ${peerSlots.length + 1}`,
-              skin: Math.max(0, A.findIndex((_, j) => !peerSlots.some(s => s.skin === j))),
-              input: { l: 0, r: 0, u: 0 }
-            });
+            if (mine) {
+              // Ya estaba en la sala: recupera su sitio y su personaje
+              const before = guestConns.find(c => c.peer === mine.id);
+              Object.assign(mine, { id: conn.peer, away: 0, hold: HOLD, n: undefined, at: 0, input: { l: 0, r: 0, u: 0 } });
+              if (before) {
+                guestConns = guestConns.filter(c => c !== before);
+                if (before.open) before.send({ type: 'moved' });
+                setTimeout(() => before.close(), 1000);
+              }
+            } else {
+              peerSlots.push({
+                id: conn.peer,
+                seat: tag,
+                name: `Jugador ${peerSlots.length + 1}`,
+                skin: Math.max(0, A.findIndex((_, j) => !peerSlots.some(s => s.skin === j))),
+                input: { l: 0, r: 0, u: 0 }
+              });
+            }
             broadcastLobby();
             if (!inMenu) conn.send({ type: 'start', map, lv });
           });
           conn.on('data', data => {
             const slot = peerSlots.find(s => s.id === conn.peer);
             if (!slot || !data) return;
+            conn.heard = performance.now();
+            if (data.type === 'bye') {
+              slot.seat = ''; // se va queriendo: no hay que esperar
+              return;
+            }
+            if (slot.away) {
+              slot.away = 0;
+              broadcastLobby();
+            }
             if (data.type === 'profile') {
               if (data.v !== VERSION) conn.send({ type: 'chat', name: 'Aviso', text: 'Tienes la versión vieja: recarga la página (F5) y vuelve a entrar' });
               if (data.name) slot.name = String(data.name).slice(0, 16);
@@ -3327,21 +3653,24 @@
               if (data.o) slot.use = true;
             } else if (data.type === 'reset') {
               restartLevel();
+            } else if (data.type === 'shout' && Number.isInteger(data.c)) {
+              const i = peerSlots.indexOf(slot);
+              showShout(i, data.c);
+              broadcast({ type: 'shout', i, c: data.c });
             }
           });
           conn.on('close', () => {
             if (peer !== me || !guestConns.includes(conn)) return;
-            const idx = peerSlots.findIndex(s => s.id === conn.peer);
             guestConns = guestConns.filter(c => c !== conn);
-            peerSlots = peerSlots.filter(s => s.id !== conn.peer);
-            if (!inMenu && idx > 0 && p.length > 2) {
-              p.splice(idx, 1);
-              safe.splice(idx, 1);
-              p.forEach(a => { a.on = -1; a.sep = {}; });
-              cup.splice(idx, 1);
-              order = order.filter(i => i !== idx).map(i => (i > idx ? i - 1 : i));
-              R = [];
+            const slot = peerSlots.find(s => s.id === conn.peer);
+            if (!slot) return;
+            if (!slot.seat) {
+              dropSlot(slot);
+              return;
             }
+            // Si se cerró de golpe es que cerró o recargó la página: se le espera menos
+            slot.hold = performance.now() - conn.heard < 5000 ? 20 : HOLD;
+            if (!slot.away) slot.away = performance.now();
             broadcastLobby();
           });
         };
@@ -3358,6 +3687,15 @@
         peer.on('error', err => {
           if (peer !== me || opened) return;
           const fail = () => leaveRoom('Error de conexión al crear la sala (' + (err.type || 'red') + ').');
+          if (old && err.type === 'unavailable-id' && Date.now() - old.at < 60000) {
+            // El servidor de códigos tarda un poco en olvidar la página que se cerró
+            setTimeout(() => {
+              if (peer !== me) return;
+              dropLinks();
+              openRoomAs(code, old);
+            }, 2000);
+            return;
+          }
           if (err.type === 'unavailable-id' || !relay) {
             fail();
             return;
@@ -3373,21 +3711,25 @@
             else if (!gone) fail();
           }, 500);
         });
-      });
+      }
 
       joinRoomBtn.addEventListener('click', () => {
-        const code = (joinCodeInput.value || '').trim().toUpperCase();
-        if (!code) {
-          netStatus.textContent = 'Escribe el código de la sala primero.';
-          return;
-        }
+        // Vale el código solo o el enlace entero pegado
+        const text = (joinCodeInput.value || '').trim();
+        const code = codeInLink(text) || text.toUpperCase();
+        if (code) joinRoom(code);
+        else netStatus.textContent = 'Escribe el código de la sala primero.';
+      });
+
+      // `back`: ya estaba dentro y se le cortó; sigue viendo la partida mientras vuelve
+      function joinRoom(code, back) {
         if (typeof Peer === 'undefined') {
           netStatus.textContent = 'No se pudo cargar PeerJS. Revisa tu conexión a internet.';
           return;
         }
         isHost = false;
         roomCode = code;
-        setNetUI(true, code, `Conectando a la sala ${code}...`);
+        if (!back) setNetUI(true, code, `Conectando a la sala ${code}...`);
         syncHostFlagPermission();
         try {
           peer = new Peer(PEER_OPTS);
@@ -3401,37 +3743,52 @@
         let serverSeen = false;
         const useConn = conn => {
           conn.on('open', () => {
-            if (peer !== me || joined) {
+            const better = joined && !conn.relay && hostConn && hostConn.relay;
+            if (peer !== me || (joined && !better)) {
               conn.close();
               return;
             }
+            back = back || better;
             joined = true;
-            clearInterval(search);
             hostConn = conn;
+            heard = performance.now();
+            backAt = 0;
+            paused = false;
+            viaRelay = !!conn.relay;
+            syncBanner();
             openFast(conn);
             lastSeq = 0;
+            justIn = true;
             ping = 0;
             stateAt = 0;
             ackBase = null;
             sentLog = [];
             myNetId = conn.relay ? conn.peer : me.id;
-            // Se queda un solo camino abierto
-            if (conn.relay) {
-              me.destroy();
-            } else if (relay) {
+            if (!conn.relay && relay) {
               relay.close();
               relay = null;
             }
-            setNetUI(true, code, `Conectado a la sala ${code}. Esperando al host.`);
+            setNetUI(true, code, `Conectado a la sala ${code}. ${back && gameRunning ? 'La partida sigue.' : 'Esperando al host.'}`);
+            keepRoom();
             sendProfile();
           });
           conn.on('data', data => {
             if (!data || peer !== me || hostConn !== conn) return;
+            heard = performance.now();
             if (data.type === 'full') {
               leaveRoom('La sala está llena (máx. 8 jugadores).');
+            } else if (data.type === 'closed') {
+              leaveRoom('El host cerró la sala.');
+            } else if (data.type === 'moved') {
+              leaveRoom('Entraste a la sala desde otra pestaña.');
             } else if (data.type === 'lobby') {
+              const before = levelKey();
               race = !!data.race;
               setLevel(data.map, data.lv);
+              if (levelKey() !== before) {
+                clearLevel(LEVELS[lv]);
+                stateAt = 0;
+              }
               syncMapPicker();
               if (flagSelect && data.flag && flagSelect.value !== data.flag) {
                 flagSelect.value = data.flag;
@@ -3450,20 +3807,28 @@
               updateLobby();
               refreshStatus();
               resizeView();
+              syncBanner();
             } else if (data.type === 'start') {
+              // Si solo se le cortó un momento, sigue donde estaba mirando
+              const stay = back && gameRunning && (inMenu || (map === data.map && lv === data.lv));
               setLevel(data.map, data.lv);
               gameRunning = true;
+              paused = false;
               syncStartBtn();
-              enterGame();
+              if (!stay) enterGame();
             } else if (data.type === 'menu') {
               gameRunning = false;
+              paused = false;
               if (!inMenu) goToMenu();
               syncStartBtn();
               netStatus.textContent = `El host volvió al menú. Sigues en la sala ${code}.`;
             } else if (data.type === 'paused') {
-              setBanner(data.on ? 'En pausa: el host salió un momento del juego' : '');
+              paused = !!data.on;
+              syncBanner();
             } else if (data.type === 'chat') {
               showChat(data.name, data.text);
+            } else if (data.type === 'shout') {
+              if (data.i !== mySlotIndex) showShout(data.i, data.c);
             } else if (data.type === 'pong') {
               const ms = performance.now() - data.t;
               ping = ping ? ping * 0.7 + ms * 0.3 : ms;
@@ -3480,31 +3845,47 @@
             }
           });
           conn.on('close', () => {
-            if (peer === me && hostConn === conn) leaveRoom('El host cerró la sala o se perdió la conexión.');
+            if (peer === me && hostConn === conn) joinAgain();
           });
         };
         let direct = null;
         let directAt = 0;
         const tryDirect = () => {
-          if (joined || peer !== me || !me.open) return;
+          if (peer !== me || !me.open || (joined && !(hostConn && hostConn.relay))) return;
           if (direct) direct.close();
           directAt = Date.now();
-          direct = me.connect(PEER_PREFIX + code, { reliable: true, serialization: 'json' });
+          direct = me.connect(PEER_PREFIX + code, { reliable: true, serialization: 'json', metadata: { seat } });
           if (direct) useConn(direct);
         };
         relay = guestRelay(code, () => {
           if (peer === me && !joined) netStatus.textContent = `Sala ${code} encontrada. Entrando...`;
         }, useConn);
+        let upgrades = 0;
         const search = setInterval(() => {
-          if (peer !== me || joined) {
+          const slow = joined && hostConn && hostConn.relay && !me.destroyed && upgrades < 8;
+          if (peer !== me || (joined && !slow)) {
             clearInterval(search);
+            if (peer === me && hostConn && hostConn.relay) me.destroy();
             return;
           }
           const waited = Date.now() - startedAt;
           if (me.disconnected && !me.destroyed) me.reconnect();
+          if (joined) {
+            if (Date.now() - directAt > 15000) {
+              upgrades++;
+              tryDirect();
+            }
+            return;
+          }
           const online = serverSeen || (relay && relay.links.some(l => l.up));
-          if (relay && relay.found() && waited > DIRECT_WAIT) relay.join();
+          if (relay && relay.found() && waited > (back && viaRelay ? 0 : DIRECT_WAIT)) relay.join();
           if (Date.now() - directAt > 15000) tryDirect();
+          if (back) {
+            // Sin internet el intento muere enseguida; si no, se le da tiempo y se empieza otro
+            if (Date.now() - backAt > BACK_LIMIT) leaveRoom(`No se pudo volver a la sala ${code}. Prueba a entrar otra vez.`);
+            else if (waited > (me.destroyed && !online ? 3000 : 25000)) joinAgain();
+            return;
+          }
           if (waited > 15000 && !online) {
             leaveRoom('No hay conexión con el servidor de salas. Revisa tu internet y prueba otra vez.');
           } else if (waited > JOIN_LIMIT) {
@@ -3520,22 +3901,67 @@
         // Los fallos de la conexión directa no cortan la búsqueda: se reintenta y queda la reserva
         peer.on('error', err => {
           if (peer !== me || joined) return;
-          if (err.type === 'peer-unavailable') directAt = Date.now() - 11000;
+          if (err.type === 'peer-unavailable') directAt = Date.now() - (back ? 15000 : 11000);
         });
-      });
+      }
 
       leaveRoomBtn.addEventListener('click', () => leaveRoom());
 
-      copyCodeBtn.addEventListener('click', () => {
+      function copyText(text, btn) {
         const tmp = document.createElement('textarea');
-        tmp.value = roomCode;
+        tmp.value = text;
         document.body.appendChild(tmp);
         tmp.select();
         document.execCommand('copy');
         document.body.removeChild(tmp);
-        copyCodeBtn.textContent = '¡Copiado!';
-        setTimeout(() => { copyCodeBtn.textContent = 'Copiar código'; }, 1200);
+        const label = btn === shareBtn ? 'Enviar enlace' : 'Copiar código';
+        btn.textContent = '¡Copiado!';
+        setTimeout(() => { btn.textContent = label; }, 1200);
+      }
+      copyCodeBtn.addEventListener('click', () => copyText(roomCode, copyCodeBtn));
+
+      // ---- ENTRAR CON UN ENLACE ----
+      // El código va detrás de la #: esa parte no se manda a ningún servidor
+      const codeInLink = text => (/#sala=([a-z0-9]{4,6})\b/i.exec(text) || ['', ''])[1].toUpperCase();
+      shareBtn.classList.toggle('hidden', location.protocol === 'file:'); // un archivo del disco no se puede enlazar
+      shareBtn.addEventListener('click', () => {
+        const url = `${location.origin}${location.pathname}#sala=${roomCode}`;
+        // En el móvil se abre el menú de compartir (WhatsApp y demás); en el ordenador se copia
+        if (IS_TOUCH && navigator.share) navigator.share({ title: 'Todos o ninguno', text: 'Entra a mi sala y jugamos', url }).catch(() => {});
+        else copyText(url, shareBtn);
       });
+      function openLink() {
+        const code = codeInLink(location.hash || '');
+        if (!code) return false;
+        history.replaceState(null, '', location.pathname + location.search);
+        if (netMode && code === roomCode) return true;
+        if (netMode) leaveRoom();
+        joinCodeInput.value = code;
+        joinRoom(code);
+        netStatus.scrollIntoView({ block: 'center' });
+        return true;
+      }
+      addEventListener('hashchange', openLink);
+
+      // Al abrir la página: vuelve a la sala en la que estaba o entra a la del enlace
+      function comeBack() {
+        const old = readStore('sessionStorage', ROOM_KEY);
+        const link = codeInLink(location.hash || '');
+        if (!old.code || Date.now() - old.at > 900000 || (link && link !== old.code)) {
+          openLink();
+          return;
+        }
+        if (link) history.replaceState(null, '', location.pathname + location.search);
+        if (old.host) {
+          race = !!old.race;
+          setLevel(old.map, old.lv);
+          syncMapPicker();
+          openRoomAs(old.code, old);
+        } else {
+          viaRelay = !!old.viaRelay;
+          joinRoom(old.code);
+        }
+      }
 
       btnStart.onclick = () => {
         btnStart.blur();
@@ -3704,6 +4130,20 @@
         }
         for (const [u, v, w, h = 130] of L.b) solidBox(a, u, v, w, h);
         L.flips.forEach((q, i) => onFlip(a, q, i));
+        if (L.boss) {
+          const b = bossState;
+          if (!b || b.m < 4) { // no se pasa ni por encima
+            const edge = b && b.m === 3 ? L.boss.pit - 20 : bossEdge(L.boss, b);
+            if (a.x > edge) {
+              a.x = edge;
+              a.vx = Math.min(0, a.vx);
+            }
+          } else if (a.vy >= 0 && a.x + 12 > L.boss.pit && a.x - 12 < L.boss.pit + L.boss.w && a.y + 17 >= FLOOR && a.py + 17 <= FLOOR + 8) {
+            a.y = FLOOR - 17;
+            a.vy = 0;
+            a.g = true;
+          }
+        }
         for (const [u, v, w] of movers(L)) {
           if (a.vy >= 0 && a.x + 12 > u && a.x - 12 < u + w && a.y + 17 >= v && a.py + 17 <= v + 8) {
             a.y = v - 17;
@@ -3827,8 +4267,112 @@
         }));
       }
 
+      // ---- JEFES ----
+      // Todos tienen que estar a la vez en sus placas para que caiga el yunque. A cada golpe
+      // cambian de sitio: en el suelo, repartidas en dos alturas y, al final, una en el aire,
+      // que solo se alcanza de pie sobre un compañero. Mareado, se le empuja entre todos al pozo.
+      const BOSSES = ['Topón', 'Globón', 'Aletón', 'Magmón', 'Yetón', 'Marcianón', 'Gorilón', 'Sombrón'];
+      const BOSS_R = 62;
+      const DIZZY = 600;
+      const bossFight = () => !!bossState && bossState.m < 3;
+      const bossRound = b => Math.max(1, Math.min(3, b.hp));
+      function bossPads(B, b) {
+        const k = Math.min(4, p.length);
+        const low = FLOOR - 84;
+        const round = bossRound(b);
+        const at = round === 3 ? (k > 3 ? [340, 420, 500, 580] : [350, 440, 530]).map(u => [u, FLOOR])
+          : round === 2 ? (k > 3 ? [[165, low], [255, low], [350, FLOOR], [440, FLOOR]] : [[255, low], [350, FLOOR], [440, FLOOR]])
+          : [[430, FLOOR], [430, FLOOR - 32, 1], [350, FLOOR], [255, low]];
+        // Con más de cuatro, las del suelo son para dos o tres
+        const wide = round === 1 ? k - 1 : k;
+        const rest = p.length - (k - wide);
+        let j = 0;
+        return at.slice(0, k).map(([u, v, air]) => {
+          const need = air ? 1 : Math.floor(rest / wide) + (j < rest % wide ? 1 : 0);
+          if (!air) j++;
+          return { x: B.x0 + u, y: v, air, need, under: round === 1 && u === 430 };
+        });
+      }
+      const onPad = (q, a) => (q.air
+        ? a.g && T - a.onT <= 1 && Math.abs(a.x - q.x) < 24 && Math.abs(a.y + 17 - q.y) < 12
+        : presses(a, q) || (!q.under && T - a.onT <= 2 && !!p[a.on] && presses(p[a.on], q))); // vale también subido a otro
+      const padFull = q => p.filter(a => onPad(q, a)).length >= q.need;
+      const bossNeed = () => [0, 0, 260, 220, 180][Math.min(4, p.length)];
+      const BALLS = { 3: [3.4, 170, 'S'], 2: [3.7, 155, 'SAS'], 1: [3.6, 160, 'SSA'] };
+      // Lo que lanza: rodando por el suelo (hay que saltar) o a la altura de la repisa (hay que quedarse abajo)
+      function bossBalls(B, b, k = b.k) {
+        if (b.m) return [];
+        const round = bossRound(b);
+        const [v, every, kinds] = BALLS[round];
+        const out = [];
+        for (let i = Math.max(0, Math.floor((k - 90 - 760 / v) / every)); 90 + i * every <= k; i++) {
+          const t = k - 90 - i * every;
+          const u = B.x - BOSS_R - v * t;
+          if (u < B.x0 - 10) continue;
+          const high = kinds[i % kinds.length] === 'A' && (round !== 1 || p.length > 3);
+          const y = FLOOR - (high ? 104 : 15);
+          out.push([u, y + (FLOOR - 74 - y) * Math.max(0, 1 - t / 20), high]);
+        }
+        return out;
+      }
+      const bossEdge = (B, b) => (b ? b.x : B.x) - BOSS_R - 13;
+      const inArena = (L, a) => !!L.boss && a.x > L.boss.x0 && a.x < L.boss.pit + L.boss.w;
+
+      function stepBoss(L) {
+        const B = L.boss;
+        if (!B || race || fail) return;
+        if (!bossState) {
+          if (ghost || !p.every(a => a.x > B.x0 + 40)) return;
+          bossState = { m: 0, hp: 3, k: 0, c: 0, x: B.x, y: 0, vy: 0 };
+          lives = Math.max(lives, Math.min(5, MAX_TRIES + (n > 2 ? 1 : 0) + (n > 4 ? 1 : 0)));
+          say(`¡${BOSSES[map]} se despertó!`);
+          return;
+        }
+        const b = bossState;
+        b.k++;
+        if (b.m === 0) {
+          b.x += Math.max(-2, Math.min(2, B.x - b.x));
+          b.c = Math.max(0, Math.min(bossNeed(), b.c + (b.k > 30 && bossPads(B, b).every(padFull) ? 1 : -0.1)));
+          if (!ghost && b.c >= bossNeed()) Object.assign(b, { m: 1, hp: b.hp - 1, k: 0, c: 0 });
+        } else if (b.m === 1) {
+          if (b.k <= 90 || ghost) return;
+          Object.assign(b, { m: b.hp > 0 ? 0 : 2, k: 0 });
+          if (b.hp > 0) lives = Math.min(5, lives + 1);
+          else say(`¡${BOSSES[map]} está mareado!`);
+        } else if (b.m === 2) {
+          const edge = bossEdge(B, b);
+          if (p.every((a, i) => { const q = inputOf(i); return q.r && !q.l && a.x > edge - 80; })) b.x += 1;
+          if (ghost) return;
+          if (b.x > B.pit + 12) Object.assign(b, { m: 3, k: 0 });
+          else if (b.k > DIZZY) {
+            Object.assign(b, { m: 0, hp: 1, k: 0 });
+            say(`¡${BOSSES[map]} se recuperó!`);
+          }
+        } else if (b.m === 3) { // se queda atascado en el pozo, y su cabeza sirve de puente
+          b.x += (B.pit + B.w / 2 - b.x) * 0.12;
+          b.vy += 0.5;
+          b.y = Math.min(140, b.y + b.vy);
+          if (b.y < 140 || ghost) return;
+          Object.assign(b, { m: 4, k: 0, x: B.pit + B.w / 2 });
+          say(`¡Vencieron a ${BOSSES[map]}!`);
+        }
+      }
+      // Un golpe cuesta una vida, pero la pelea sigue donde estaba
+      function bossHits(L) {
+        if (inv > 0 || !bossFight()) return;
+        const balls = bossBalls(L.boss, bossState);
+        const a = p.find(q => balls.some(([u, v]) => Math.abs(q.x - u) < 27 && Math.abs(q.y - v) < 28));
+        if (!a) return;
+        lives--;
+        inv = 110;
+        bossState.c = 0;
+        Object.assign(a, { vx: -7, vy: -6.5, g: false });
+        if (lives <= 0) fail = 60;
+      }
+
       function stepWorld(L) {
         if (!L.flat) return;
+        stepBoss(L);
         L.traps.forEach(([u, w], i) => {
           const st = trapState[i];
           if (!st) {
@@ -4034,7 +4578,7 @@
         || L.belts.some(([u, w]) => a.x > u - 20 && a.x < u + w + 20 && a.y > FLOOR - 40);
 
       function markSafe(L) {
-        if (inv > 0 || (L.flat && p.some(a => risky(L, a)))) return;
+        if (inv > 0 || bossFight() || (L.flat && p.some(a => risky(L, a)))) return;
         if (L.flat && L.chases.some(([from, to], i) => chaseState[i] !== -1 && p.some(a => a.x > from + 40 && a.x < to))) return;
         if (L.flat && floodState.some((c, i) => c !== null && c !== L.floods[i].to)) return;
         const spots = (L.flat ? L.b.map(([u, v, w]) => [u, v, w]) : []).concat(L.flat && L.traps.some(([u, w]) => p.some(a => a.x > u - 30 && a.x < u + w + 30)) ? [] : L.p, ledges().filter(q => !L.crumble.includes(q[3]) && !L.blink[q[3]])); // nunca sobre un piso que se va
@@ -4049,6 +4593,7 @@
         trapState = {};
         chaseState = chaseState.map(c => (c === -1 ? -1 : null));
         floodState = floodState.map((c, i) => (c === LEVELS[lv].floods[i].to ? c : null));
+        if (bossState && !bossState.m) Object.assign(bossState, { k: 0, c: 0 }); // un respiro al volver
         p.forEach((a, i) => {
           const [sx, sy] = safe[i] || safe[0];
           Object.assign(a, { x: sx, y: sy, px: sx, py: sy, vx: 0, vy: 0, g: true, on: -1, done: false });
@@ -4315,7 +4860,7 @@
           return;
         }
         hostTick++;
-        if (won || gameOver) return;
+        if (won || gameOver || waiting()) return;
         advance();
         peerSlots.forEach(q => { q.tap = false; });
       }
@@ -4363,10 +4908,10 @@
           if (!fail) {
             const targetVx = d * (L.flat ? 3.8 : 3.9) * (a.slow > 0 ? 0.5 : 1) / (1 + a.f * 0.04);
             // El hielo está en el suelo, pero no alrededor de los botones
-            const ice = L.flat && map === 4 && a.y + 17 > FLOOR - 2 && !L.buttons.some(bt => Math.abs(a.x - bt.x) < 60);
+            const ice = L.flat && map === 4 && !inArena(L, a) && a.y + 17 > FLOOR - 2 && !L.buttons.some(bt => Math.abs(a.x - bt.x) < 60);
             a.vx += (targetVx - a.vx) * (!a.g ? (L.flat ? 0.06 : 0.07) : ice ? (d ? 0.06 : 0.015) : d ? 0.25 : 0.18);
             // Viento de la jungla; sobre un botón no molesta
-            if (L.flat && map === 6 && !(L.tall && a.g) && !L.buttons.some(bt => presses(a, bt))) a.vx += 0.09 * Math.sin(T / 130);
+            if (L.flat && map === 6 && !(L.tall && a.g) && !inArena(L, a) && !L.buttons.some(bt => presses(a, bt))) a.vx += 0.09 * Math.sin(T / 130);
             if (jumpPressed) jump(a, i, L);
           }
           a.vy += L.flat && map === 5 ? 0.35 : 0.5;
@@ -4507,7 +5052,12 @@
           if (ghost) {
             if (fail > 1) fail--;
           } else if (--fail === 0) {
-            if (lives <= 0) {
+            if (lives <= 0 && bossFight()) { // se repite solo la pelea, no el nivel entero
+              bossState = null;
+              lives = MAX_TRIES;
+              respawn();
+              say(`${BOSSES[map]} ganó esta vez. ¡Otra!`);
+            } else if (lives <= 0) {
               gameOver = true;
               showEnd();
             } else {
@@ -4532,6 +5082,8 @@
           return;
         }
         if (ghost) return;
+        bossHits(L);
+        if (fail) return;
         markSafe(L);
         checkWall();
         stepPowers(L);
@@ -4563,6 +5115,7 @@
           lives--;
           p.forEach(a => { a.vy += 4; });
         } else if (p.every(a => a.done)) {
+          res = [map, lv, T - startT, T];
           if (lv < LEVELS.length - 1) {
             lv++;
             lives = MAX_TRIES;
@@ -6163,6 +6716,255 @@
 
       const MONSTER = [['#8a5a34', '#a87446'], ['#c0507a', '#ff8fb1'], ['#2f7be0', '#dff2ff'], ['#ff5a2a', '#ffc83d'], ['#e6f4ff', '#ffffff'], ['#3b1a78', '#a64dff'], ['#6b4a2a', '#8a6a44'], ['#2a2350', '#6a5bd0']];
       // El mismo bicho en los mapas verticales: sube desde abajo o baja desde arriba
+      function bossHat(idx, crest) {
+        x.strokeStyle = INK;
+        x.lineWidth = 4;
+        x.lineJoin = x.lineCap = 'round';
+        const shape = (c, pts) => {
+          x.beginPath();
+          poly(pts);
+          x.closePath();
+          x.fillStyle = c;
+          x.fill();
+          x.stroke();
+        };
+        if (idx === 0) { // casco de minero
+          x.beginPath();
+          x.arc(0, -124, 38, Math.PI, 0);
+          x.closePath();
+          x.fillStyle = '#ffc83d';
+          x.fill();
+          x.stroke();
+          rr(-48, -128, 96, 11, 5);
+          x.fill();
+          x.stroke();
+          dot(0, -142, 11, INK);
+          dot(0, -142, 8, '#fff7c9');
+        } else if (idx === 1) { // chistera
+          rr(-24, -178, 48, 44, 5);
+          x.fillStyle = '#3b2a5c';
+          x.fill();
+          x.stroke();
+          rr(-40, -138, 80, 12, 6);
+          x.fill();
+          x.stroke();
+          x.fillStyle = '#ffc83d';
+          x.fillRect(-22, -150, 44, 9);
+        } else if (idx === 2) shape(crest, [[-30, -120], [4, -178], [26, -118]]); // aleta
+        else if (idx === 3) { // llamas
+          const w = Math.sin(T * 0.2) * 5;
+          shape('#ffc83d', [[-40, -112], [-34 + w, -156], [-14, -132], [w, -184], [16, -134], [36 + w, -160], [42, -112]]);
+        } else if (idx === 4) for (const d of [-1, 1]) shape('#c9b48f', [[d * 26, -122], [d * 60, -168], [d * 50, -108]]); // cuernos
+        else if (idx === 5) for (const d of [-1, 1]) { // antenas
+          x.beginPath();
+          x.moveTo(d * 18, -124);
+          x.quadraticCurveTo(d * 22, -160, d * 44, -168);
+          x.stroke();
+          dot(d * 44, -168, 11, INK);
+          dot(d * 44, -168, 8, '#5dffb0');
+        } else if (idx === 6) for (const d of [-34, 0, 34]) shape('#3aa655', [[d - 14, -116], [d * 1.7, -168], [d + 14, -116]]); // hojas
+        else { // gorro de dormir
+          shape('#5a7bd8', [[-42, -118], [6, -182], [64, -138], [42, -118]]);
+          dot(64, -136, 12, INK);
+          dot(64, -136, 9, '#ffffff');
+          rr(-48, -126, 96, 14, 7);
+          x.fillStyle = '#ffffff';
+          x.fill();
+          x.stroke();
+        }
+      }
+
+      function drawBoss(B, idx, seen) {
+        const b = bossState || { m: -1, hp: 3, k: T, c: 0, x: B.x, y: 0 };
+        if (!seen(B.x0, -200, B.pit + B.w - B.x0, 700)) return;
+        const [body, crest] = MONSTER[idx];
+        const k = b.k + T - Math.ceil(T); // entre un paso y el siguiente
+        const hurt = b.m === 1 && k > 14;
+        const calm = b.m < 0;
+        const wind = b.m === 0 ? Math.max(0, 1 - Math.abs(mod(k - 90, BALLS[bossRound(b)][1]) - BALLS[bossRound(b)][1] + 8) / 22) : 0; // coge aire antes de lanzar
+
+        // Placas: una luz por cada compañero que hace falta
+        if (b.m === 0) for (const q of bossPads(B, b)) {
+          const on = Math.min(q.need, p.filter(a => onPad(q, a)).length);
+          const full = on >= q.need;
+          const c = full ? '#3ddc63' : '#ffc83d';
+          if (q.air) { // cuelga del aire, a la altura de quien esté subido a otro
+            x.strokeStyle = INK;
+            x.lineWidth = 4;
+            x.beginPath();
+            x.moveTo(q.x, camY - 40);
+            x.lineTo(q.x, q.y - 64);
+            x.stroke();
+            x.beginPath();
+            x.ellipse(q.x, q.y - 48, 24, 16, 0, 0, TAU);
+            x.lineWidth = 11;
+            x.stroke();
+            x.lineWidth = 6;
+            x.strokeStyle = c;
+            x.stroke();
+            continue;
+          }
+          const top = q.y - (full ? 5 : 11);
+          rr(q.x - 26, top, 52, 13, 5);
+          x.fillStyle = c;
+          x.fill();
+          x.strokeStyle = INK;
+          x.lineWidth = 3;
+          x.stroke();
+          rr(q.x - 32, q.y - 3, 64, 9, 4);
+          x.fillStyle = '#ffffff';
+          x.fill();
+          x.stroke();
+          for (let j = 0; j < q.need; j++) {
+            const u = q.x + (j - (q.need - 1) / 2) * 17;
+            dot(u, q.y + 20, 7, INK);
+            dot(u, q.y + 20, 4.6, j < on ? '#3ddc63' : '#5b6785');
+          }
+        }
+
+        x.save();
+        x.translate(b.x + (hurt && k < 40 ? Math.sin(k * 2) * 5 : 0) + (b.m === 2 ? Math.sin(k * 0.09) * 6 : 0), FLOOR + b.y);
+        if (b.m === 2) x.rotate(Math.sin(k * 0.09) * 0.07);
+        const breath = Math.sin(T * (calm ? 0.035 : 0.09)) * (calm ? 0.035 : 0.02);
+        const flat = hurt ? Math.max(0, 0.5 - (k - 14) / 60) : 0;
+        x.scale(1 + flat * 0.7 - breath + wind * 0.07, 1 - flat + breath + wind * 0.05);
+        x.strokeStyle = INK;
+        x.lineWidth = 5;
+        for (const d of [-1, 1]) { // pies y brazos
+          x.beginPath();
+          x.ellipse(d * 30, -8, 24, 11, 0, 0, TAU);
+          x.fillStyle = crest;
+          x.fill();
+          x.stroke();
+          x.beginPath();
+          x.ellipse(d * 60, -56 - (wind + (hurt ? 0.6 : 0)) * 26, 14, 24, d * (0.5 + wind * 0.7), 0, TAU);
+          x.fillStyle = body;
+          x.fill();
+          x.stroke();
+        }
+        x.beginPath();
+        x.moveTo(-58, -20);
+        x.bezierCurveTo(-74, -96, -48, -140, 0, -140);
+        x.bezierCurveTo(48, -140, 74, -96, 58, -20);
+        x.bezierCurveTo(44, -2, -44, -2, -58, -20);
+        x.closePath();
+        x.fillStyle = body;
+        x.fill();
+        x.stroke();
+        ovalFill(crest, [0, -34, 38, 26]);
+        bossHat(idx, crest);
+        x.strokeStyle = INK;
+        x.lineCap = 'round';
+        x.lineWidth = 5;
+        for (const d of [-22, 18]) {
+          if (calm) { // dormido
+            x.beginPath();
+            x.arc(d, -98, 11, 0.2, Math.PI - 0.2);
+            x.stroke();
+            continue;
+          }
+          ovalFill('#ffffff', [d, -98, 15, 17]);
+          if (b.m) { // mareado
+            x.lineWidth = 3;
+            x.beginPath();
+            for (let j = 0; j < 22; j++) {
+              const w = j * 0.6 + T * 0.12;
+              const r = j * 0.52;
+              if (j) x.lineTo(d + Math.cos(w) * r, -98 + Math.sin(w) * r); else x.moveTo(d, -98);
+            }
+            x.stroke();
+            x.lineWidth = 5;
+          } else {
+            dot(d - 5, -96, 7, INK);
+            x.beginPath();
+            x.moveTo(d - (d < 0 ? 16 : -16), -122);
+            x.lineTo(d + (d < 0 ? 12 : -12), -112);
+            x.stroke();
+          }
+        }
+        x.beginPath();
+        x.ellipse(-4, -66, 22 + wind * 4, calm ? 5 + breath * 60 : b.m ? 10 : 8 + wind * 13, 0, 0, TAU);
+        x.fillStyle = INK;
+        x.fill();
+        if (!calm && !b.m) {
+          x.fillStyle = '#ffffff';
+          x.beginPath();
+          poly([[-18, -72], [-10, -72], [-14, -63]]);
+          poly([[2, -72], [10, -72], [6, -63]]);
+          x.fill();
+        }
+        x.restore();
+
+        if (calm) for (let j = 0; j < 3; j++) {
+          const t = mod(T * 0.008 + j / 3, 1);
+          x.globalAlpha = 1 - t;
+          bigText('z', b.x - 40 - t * 46, FLOOR - 150 - t * 60, 16 + t * 16);
+          x.globalAlpha = 1;
+        }
+        if (b.m === 2 || hurt) for (let j = 0; j < 4; j++) {
+          const w = T * 0.07 + j * TAU / 4;
+          bigText('★', b.x + Math.cos(w) * 58, FLOOR - 158 + Math.sin(w) * 13, 22, '#ffc83d');
+        }
+
+        for (const [u, v, high] of bossBalls(B, b, k)) {
+          if (high) for (const d of [-1, 1]) { // con alas: va por arriba
+            x.beginPath();
+            x.ellipse(u + 5, v - 13, 7, 14, d * 0.6 + Math.sin(T * 0.5) * 0.3, 0, TAU);
+            x.fillStyle = '#ffffff';
+            x.fill();
+            x.strokeStyle = INK;
+            x.lineWidth = 2.5;
+            x.stroke();
+          }
+          dot(u, v, 17, INK);
+          dot(u, v, 14, high ? '#ff4757' : crest);
+          const w = -(B.x - u) / 15;
+          dot(u + Math.cos(w) * 7, v + Math.sin(w) * 7, 4.5, high ? '#ffd0d6' : body);
+        }
+
+        // El yunque baja un poco según se va cargando, y con el golpe cae
+        if (b.m === 0 || (b.m === 1 && k < 50)) {
+          const c = b.c / bossNeed();
+          const rest = Math.min(1, k / 40);
+          const y = b.m ? (k < 14 ? 40 + 106 * (k / 14) ** 2 : 146 - (k - 14) * 1.5) : -160 + rest * 160 + c * 40;
+          const u = B.x + (b.m ? Math.max(0, k - 14) * 2.6 : c * Math.sin(T * 0.9) * 3);
+          if (!b.m) {
+            x.strokeStyle = INK;
+            x.lineWidth = 5;
+            x.beginPath();
+            x.moveTo(B.x, camY - 40);
+            x.lineTo(u, y - 34);
+            x.stroke();
+          } else if (k > 30) x.globalAlpha = Math.max(0, (50 - k) / 20);
+          x.beginPath();
+          poly([[u - 46, y - 34], [u + 34, y - 34], [u + 34, y - 22], [u + 14, y - 12], [u + 14, y - 2], [u + 28, y + 8], [u - 28, y + 8], [u - 14, y - 2], [u - 14, y - 12], [u - 30, y - 20]]);
+          x.closePath();
+          x.fillStyle = '#5b6785';
+          x.strokeStyle = INK;
+          x.lineWidth = 4;
+          x.lineJoin = 'round';
+          x.fill();
+          x.stroke();
+          x.globalAlpha = 1;
+          if (!b.m && c > 0) { // lo que falta para que caiga
+            x.lineCap = 'round';
+            for (const [w, col, to] of [[13, INK, 1], [7, '#ffffff', 1], [7, '#3ddc63', c]]) {
+              x.strokeStyle = col;
+              x.lineWidth = w;
+              x.beginPath();
+              x.moveTo(B.x - 44, y + 24);
+              x.lineTo(B.x - 44 + 88 * to, y + 24);
+              x.stroke();
+            }
+          }
+        }
+        // Lo que le queda
+        if (b.m >= 0 && b.m < 3) {
+          bigText(BOSSES[map], b.x, FLOOR + 40, 20, '#ffc83d');
+          for (let j = 0; j < 3; j++) heart(b.x + (j - 1) * 26, FLOOR + 58, 9, j < b.hp ? '#ff4757' : '#c4cbd9');
+        }
+      }
+
       function flood(c, dir, idx) {
         const [body, crest] = MONSTER[idx];
         const front = u => c + Math.sin(u * 0.045 + T * 0.13) * 8;
@@ -6269,7 +7071,12 @@
       }
 
       // De noche solo se ve alrededor del equipo
+      let dawn = 0;
       function darkness() {
+        const L = LEVELS[lv];
+        dawn += ((bossState || (L.boss && p.some(a => a.x > L.boss.x0 - 60)) ? 1 : 0) - dawn) * 0.03;
+        if (dawn > 0.98) return;
+        x.globalAlpha = 1 - dawn;
         const cx = p.reduce((s, a) => s + a.x, 0) / p.length;
         const cy = p.reduce((s, a) => s + a.y, 0) / p.length;
         const far = Math.max(...p.map(a => Math.hypot(a.x - cx, a.y - cy)));
@@ -6278,6 +7085,7 @@
         g.addColorStop(1, 'rgba(6,8,30,.9)');
         x.fillStyle = g;
         x.fillRect(0, 0, VIEW_W, VIEW_H);
+        x.globalAlpha = 1;
       }
 
       function flagpole(gx, gy) {
@@ -6329,7 +7137,13 @@
       let muted = false;
       let ear = null;       // cómo estaba todo la última vez que se escuchó
       const lastPlayed = {};
-      try { muted = localStorage.getItem('todos-mudo') === '1'; } catch (err) { /* navegación privada */ }
+      let musicOn = true;
+      let tunes = null;     // por aquí sale la música, aparte de los efectos
+      let out = null;
+      try {
+        muted = localStorage.getItem('todos-mudo') === '1';
+        musicOn = localStorage.getItem('todos-musica') !== '0';
+      } catch (err) { /* navegación privada */ }
 
       function setUpAudio(ctx) {
         audio = ctx;
@@ -6340,6 +7154,9 @@
         limiter.knee.value = 4;
         master.connect(limiter);
         limiter.connect(ctx.destination);
+        tunes = ctx.createGain();
+        tunes.gain.value = 0;
+        tunes.connect(master);
         hiss = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
         const d = hiss.getChannelData(0);
         for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -6363,7 +7180,7 @@
         g.gain.exponentialRampToValueAtTime(vol * 0.06, t0 + len);
         g.gain.linearRampToValueAtTime(0, t0 + len + 0.02);
         node.connect(g);
-        g.connect(master);
+        g.connect(out || master);
         return t0;
       }
       // Una nota que se desliza de una altura a otra
@@ -6392,7 +7209,11 @@
       const tune = (notes, step, len, vol, kind) => notes.forEach((f, i) => f && tone(f, f, len, vol, i * step, kind));
 
       const SOUNDS = {
+        lanza: v => { puff(260, 900, 0.16, 0.45 * v); tone(170, 90, 0.16, 0.2 * v); },
+        yunque: v => { tone(1250, 1180, 0.5, 0.2 * v, 0, 'square'); tone(1870, 1800, 0.35, 0.1 * v, 0, 'sine'); puff(300, 60, 0.35, 0.9 * v); },
+        jefe: v => { puff(220, 70, 0.7, 0.9 * v); tone(120, 58, 0.7, 0.4 * v, 0, 'sawtooth'); },
         clic: v => tone(620, 480, 0.06, 0.12 * v),
+        grito: (v, q) => tune([660 * q, 880 * q, 660 * q], 0.055, 0.1, 0.15 * v, 'square'),
         chat: v => tune([880, 1175], 0.07, 0.12, 0.12 * v, 'sine'),
         salto: (v, q) => tone(300 * q, 620 * q, 0.14, 0.17 * v),
         doble: v => { tone(380, 980, 0.2, 0.2 * v); tone(570, 1470, 0.2, 0.08 * v, 0.03); },
@@ -6454,25 +7275,119 @@
         SOUNDS[name](vol, extra);
       }
 
-      function setMuted(v) {
-        muted = v;
-        try { localStorage.setItem('todos-mudo', v ? '1' : '0'); } catch (err) { /* navegación privada */ }
-        for (const b of document.querySelectorAll('.mute-btn')) {
-          b.textContent = v ? '🔇' : '🔊';
-          b.title = v ? 'Activar el sonido' : 'Quitar el sonido';
-          b.setAttribute('aria-label', b.title);
+      // El botón va pasando: todo, solo efectos y nada
+      const SOUND_MODES = [['🔇', 'Sonido quitado'], ['🔊', 'Efectos sin música'], ['🎵', 'Música y efectos']];
+      const soundMode = () => (muted ? 0 : musicOn ? 2 : 1);
+      function setSound(mode) {
+        muted = mode === 0;
+        if (mode) musicOn = mode === 2;
+        try {
+          localStorage.setItem('todos-mudo', muted ? '1' : '0');
+          localStorage.setItem('todos-musica', musicOn ? '1' : '0');
+        } catch (err) { /* navegación privada */ }
+        showSound();
+        if (muted) {
+          if (tunes) tunes.gain.value = 0;
+          return;
         }
-        if (v) return;
         wakeAudio();
         play('clic');
       }
-      for (const b of document.querySelectorAll('.mute-btn')) b.onclick = () => { setMuted(!muted); b.blur(); };
-      if (muted) setMuted(true);
+      function showSound() {
+        const [icon, title] = SOUND_MODES[soundMode()];
+        for (const b of document.querySelectorAll('.mute-btn')) {
+          b.textContent = icon;
+          b.title = title;
+          b.setAttribute('aria-label', title);
+        }
+      }
+      for (const b of document.querySelectorAll('.mute-btn')) b.onclick = () => {
+        // Con el sonido quitado vuelve a empezar por todo
+        setSound([2, 0, 1][soundMode()]);
+        b.blur();
+      };
+      showSound();
       for (const ev of ['pointerdown', 'pointerup', 'touchend', 'keydown']) addEventListener(ev, wakeAudio, true);
       document.addEventListener('click', e => {
         const b = e.target.closest && e.target.closest('button');
         if (b && !b.closest('#t') && !b.classList.contains('mute-btn')) play('clic');
       });
+
+      // ---- MÚSICA ----
+      // Cada mapa tiene la suya: acordes, un dibujo de melodía de dos compases y un ritmo.
+      // Los números de la melodía son peldaños de la escala contados desde el acorde; '.' es silencio.
+      const SONGS = [
+        { bpm: 108, root: 60, chords: [0, 3, 4, 0, 5, 3, 4, 4], a: '0.2.4.2.0.1.2...', b: '4.432...4.3.2.1.', wave: 'triangle', drums: 1 },
+        { bpm: 92, root: 57, chords: [0, 5, 3, 4, 0, 5, 1, 4], a: '4...2...0.1.2...', b: '7...4...2.4.2...', wave: 'sine', drums: 0 },
+        { bpm: 114, root: 55, chords: [0, 0, 3, 4, 0, 5, 3, 4], a: '0..2..4..2..4.2.', b: '4..4..2..0..2...', wave: 'triangle', drums: 2 },
+        { bpm: 122, root: 50, minor: 1, chords: [0, 0, 5, 4, 0, 0, 3, 4], a: '0.0.2.0.4.2.0...', b: '4.4.2.4.7.4.2...', wave: 'square', drums: 2 },
+        { bpm: 90, root: 69, chords: [0, 4, 5, 3, 0, 4, 3, 4], a: '0..4..2.7...4...', b: '7..4..2.4...2...', wave: 'sine', drums: 0 },
+        { bpm: 86, root: 52, minor: 1, chords: [0, 5, 2, 6, 0, 5, 3, 6], a: '0.2.4.7.4.2.4...', b: '7...4...2...4...', wave: 'sine', drums: 1 },
+        { bpm: 118, root: 48, minor: 1, chords: [0, 0, 3, 0, 5, 5, 6, 0], a: '0.02..4.2..0..2.', b: '4.42..0.2..4....', wave: 'triangle', drums: 3 },
+        { bpm: 80, root: 59, minor: 1, chords: [0, 3, 0, 4, 5, 3, 4, 4], a: '0...4...2.1.0...', b: '4...7...4.2.1...', wave: 'sine', drums: 0 }
+      ];
+      const BOSS_SONG = { bpm: 146, root: 52, minor: 1, chords: [0, 0, 5, 6, 0, 0, 3, 4], a: '0.0.2.0.0.4.2.0.', b: '4.4.5.4.2.0.2.4.', wave: 'square', drums: 3 };
+      const DRUMS = [ // bombo, caja y platillo, en dieciséis partes
+        ['x.......x.......', '................', '....x.......x...'],
+        ['x.......x.......', '....x.......x...', '..x...x...x...x.'],
+        ['x...x...x...x...', '....x.......x...', '..x...x...x...x.'],
+        ['x..x..x.x..x..x.', '....x.......x..x', 'x.x.x.x.x.x.x.x.']
+      ];
+      const SCALES = [[0, 2, 4, 5, 7, 9, 11], [0, 2, 3, 5, 7, 8, 10]];
+      const pitch = (song, step, up) =>
+        440 * 2 ** ((song.root + up * 12 + 12 * Math.floor(step / 7) + SCALES[song.minor ? 1 : 0][mod(step, 7)] - 69) / 12);
+      const octave = (song, low) => -Math.floor((song.root - low) / 12); // para que caiga entre `low` y la octava siguiente
+      let beatAtT = 0;  // cuándo toca la siguiente nota, en el reloj del sonido
+      let beatN = 0;
+      let songNow = null;
+      const chased = () => chaseState.some(c => c > 0) || floodState.some((c, i) => c !== null && c !== LEVELS[lv].floods[i].to);
+
+      function playBeat(song, i, at, hurry) {
+        const s = i % 16;
+        const bar = Math.floor(i / 16);
+        const chord = song.chords[bar % song.chords.length];
+        const len = 60 / song.bpm / 4;
+        const line = bar % 4 === 1 || bar % 8 === 6 ? song.b : song.a;
+        // Descansa la melodía de vez en cuando, para que no canse
+        if (line[s] !== '.' && bar % 16 < 12) {
+          const f = pitch(song, chord + +line[s], octave(song, 60));
+          tone(f, f, len * 2.6, song.wave === 'square' ? 0.03 : 0.075, at, song.wave);
+        }
+        if (s % 8 === 0) for (const q of [0, 2, 4]) { // el acorde, muy suave
+          const f = pitch(song, chord + q, octave(song, 52));
+          tone(f, f, len * 7, 0.022, at, 'triangle');
+        }
+        if (hurry ? s % 2 === 0 : s === 0 || s === 6 || s === 8 || (song.drums > 1 && s === 14)) {
+          const f = pitch(song, chord + (s === 14 ? 4 : 0), octave(song, 40));
+          tone(f, f, len * 1.8, 0.1, at, 'triangle');
+        }
+        const [kick, snare, hat] = DRUMS[hurry ? 3 : song.drums];
+        if (kick[s] === 'x') tone(120, 45, 0.1, 0.13, at, 'sine');
+        if (snare[s] === 'x') puff(1800, 900, 0.09, 0.09, at, 'bandpass');
+        if (hat[s] === 'x') puff(7000, 6000, 0.03, 0.05, at, 'highpass');
+      }
+
+      function stepMusic() {
+        if (!audio || audio.state !== 'running' || muted) return;
+        const now = audio.currentTime;
+        const quiet = !musicOn || inMenu || won || gameOver || waiting() || paused || backAt > 0;
+        tunes.gain.setTargetAtTime(quiet ? 0 : fail ? 0.3 : 0.8, now, 0.15);
+        if (quiet) { beatAtT = 0; return; }
+        const song = !race && bossFight() ? BOSS_SONG : SONGS[art() % SONGS.length];
+        if (song !== songNow || beatAtT < now - 0.4) {
+          songNow = song;
+          beatAtT = now + 0.12;
+          beatN = 0;
+        }
+        const hurry = race || chased() || (bossFight() && bossState.hp < 2);
+        out = tunes;
+        try {
+          while (beatAtT < now + 0.18) {
+            playBeat(song, beatN++, Math.max(0, beatAtT - now), hurry);
+            beatAtT += 60 / song.bpm / 4 / (hurry ? 1.25 : 1);
+          }
+        } finally { out = null; }
+      }
 
       // Compara cómo está todo con el paso anterior y hace sonar lo que cambió.
       // Así suena igual para el host, los invitados y quien juega en un solo aparato.
@@ -6505,6 +7420,7 @@
           beams: flat ? L.beams.map(q => beamT(q) < q[2]) : [],
           drops: flat ? L.drops.map(q => dropY(q) === null) : [],
           chase: chaseState.map(c => c > 0),
+          boss: bossState ? [bossState.m, bossState.k, bossState.c, L.boss ? bossBalls(L.boss, bossState).length : 0] : [-1, 0, 0, 0],
           fail: fail > 0,
           won,
           gameOver,
@@ -6582,6 +7498,18 @@
         L.flips.forEach((q, i) => {
           if (now.flips[i] !== was.flips[i]) play(p.some(a => a.vy < -8 && Math.abs(a.x - q[0]) < 110) ? 'catapulta' : 'boton', near(q[0], q[1]));
         });
+        if (L.boss) {
+          const [m, bk, c, balls] = now.boss;
+          const [m0, k0, c0, balls0] = was.boss;
+          if (m === 0 && m0 !== 0) play('jefe', 1, 900);
+          if (balls > balls0) play('lanza', 1, 300);
+          if (m === 0 && c > c0 && Math.floor(c / 10) > Math.floor(c0 / 10)) play('nota', 0.8, 60, 330 + 500 * c / bossNeed());
+          if (m === 1 && bk > 14 && (m0 !== 1 || k0 <= 14)) play('yunque', 1, 900);
+          if (m === 2 && T % 40 === 0) play('nota', 0.5, 60, 700 + (T % 80) * 4);
+          if (m === 3 && m0 === 2) play('derrumbe', 1, 900);
+          if (m === 4 && m0 === 3) play('nivel', 1, 900);
+          if (m < 3 && lives < was.lives) play('pierde', 1, 400);
+        }
         if (now.cut !== was.cut) play(now.cut ? 'corta' : 'ata', 1, 300);
         L.floods.forEach((q, i) => {
           if (!now.flood[i]) return;
@@ -6613,17 +7541,25 @@
         });
       }
 
+      let fxBoss = 0;
       function updateFx() {
         if (map * 100 + lv !== fxLv) {
           fxLv = map * 100 + lv;
           fxGone = {};
           fxGot = [];
           fxChase = [];
+          fxBoss = 0;
           tilt = [];
           introT = 200;
           fx = [];
           bits = [];
           document.documentElement.style.setProperty('--sky', MAP_META[art()].colors[0]);
+        }
+        if (!race) tally();
+        const zoom = !race && bossFight() ? 1 : 0;
+        if (zoom !== bossZoom) {
+          bossZoom = Math.abs(zoom - bossZoom) < 0.01 ? zoom : bossZoom + (zoom - bossZoom) * 0.07;
+          resizeView();
         }
         if (introT) introT--;
         if (shake) shake--;
@@ -6649,6 +7585,14 @@
           s.combo = a.combo;
           s.blink = (s.blink + 1) % 230;
         });
+        const mode = bossState ? bossState.m * 2 + (bossState.m === 1 && bossState.k > 14 ? 1 : 0) : 0;
+        if (mode !== fxBoss) {
+          if (mode === 3 || mode === 8) {
+            shake = CALM ? 0 : 18;
+            burst(bossState.x, FLOOR - (mode === 3 ? 130 : 10), 22, ['#ffc83d', '#ffffff', MONSTER[art()][1]], 4.5);
+          }
+          fxBoss = mode;
+        }
         chaseState.forEach((c, i) => {
           const q = LEVELS[lv].chases[i];
           if (c === -1 && fxChase[i] > 0 && q) {
@@ -6743,6 +7687,46 @@
         x.textAlign = 'left';
       }
 
+      // Lo que grita cada uno; si está fuera de la pantalla, asoma por el borde
+      function shoutTags() {
+        const now = performance.now();
+        const fs = Math.max(15, Math.min(24, 16 / cssScale));
+        p.forEach((a, i) => {
+          const q = shouts[i];
+          const age = q ? now - q.at : SHOUT_TIME;
+          if (age >= SHOUT_TIME) return;
+          const text = SHOUTS[q.c];
+          x.font = `600 ${fs}px Fredoka,sans-serif`;
+          const w = x.measureText(text).width + fs * 1.3;
+          const h = fs * 1.7;
+          const pop = CALM ? 1 : Math.min(1, age / 90) * (age < 170 ? 1.12 : 1);
+          const u = Math.max(camX + w / 2 + 8, Math.min(camX + VIEW_W - w / 2 - 8, a.x));
+          const v = Math.max(camY + hudY + 70, Math.min(camY + VIEW_H - h - 16, a.y - 62 - h * 1.5));
+          x.save();
+          x.globalAlpha = Math.min(1, (SHOUT_TIME - age) / 250);
+          x.translate(u, v + h / 2);
+          x.scale(pop, pop);
+          x.beginPath();
+          poly([[-7, h / 2 - 2], [7, h / 2 - 2], [Math.max(-14, Math.min(14, a.x - u)), h / 2 + 12]]);
+          x.fillStyle = '#ffc83d';
+          x.strokeStyle = INK;
+          x.lineWidth = 5;
+          x.lineJoin = 'round';
+          x.stroke();
+          rr(-w / 2, -h / 2, w, h, h / 2);
+          x.stroke();
+          x.fill();
+          x.beginPath();
+          poly([[-7, h / 2 - 3], [7, h / 2 - 3], [Math.max(-14, Math.min(14, a.x - u)), h / 2 + 12]]);
+          x.fill();
+          x.fillStyle = INK;
+          x.textAlign = 'center';
+          x.fillText(text, 0, fs * 0.35);
+          x.restore();
+        });
+        x.textAlign = 'left';
+      }
+
       function hud() {
         const L = LEVELS[lv];
         const y0 = 12 + hudY;
@@ -6762,10 +7746,14 @@
           : `Nivel ${lv + 1}/${LEVELS.length}`;
         const lw = x.measureText(label).width;
         const hearts = race ? 0 : Math.max(MAX_TRIES, lives);
-        panel(12, lw + 28 + hearts * 22);
+        const clock = race ? '' : clockText(Math.max(0, T - startT));
+        const cw = clock ? x.measureText(clock.replace(/\d/g, '0')).width + 12 : 0;
+        panel(12, lw + 28 + hearts * 22 + cw);
         x.fillStyle = INK;
         x.fillText(label, 26, y0 + 23);
         for (let i = 0; i < hearts; i++) heart(38 + lw + 10 + i * 22 - 8, y0 + 17, 7.5, i < lives ? '#ff4757' : '#c4cbd9');
+        x.fillStyle = INK;
+        if (clock) x.fillText(clock, 26 + lw + hearts * 22 + 14, y0 + 23);
 
         // Avance: cada jugador es un punto de su color camino a la bandera
         const w = 190;
@@ -6794,7 +7782,7 @@
           });
 
         if (netMode && !isHost && hostConn) {
-          bigText(`v7 · ${fastOpen(hostConn) ? 'Conexión directa' : hostConn.relay ? 'Servidor de reserva (lento)' : 'Conexión básica'} · ${Math.round(ping)} ms`, VIEW_W / 2, VIEW_H - 12, 13);
+          bigText(`v${VERSION} · ${fastOpen(hostConn) ? 'Conexión directa' : hostConn.relay ? 'Servidor de reserva (lento)' : 'Conexión básica'} · ${Math.round(ping)} ms`, VIEW_W / 2, VIEW_H - 12, 13);
         }
 
         // Poderes activos y lo que les queda
@@ -6944,6 +7932,7 @@
         x.ellipse(L.goalX, L.goalY + 2, 55, 9 + pulse * 2, 0, 0, TAU);
         x.stroke();
 
+        if (L.boss) drawBoss(L.boss, art(), seen);
         chaseState.forEach(c => { if (c > 0) chaser(c, art()); });
         floodState.forEach((c, i) => { if (c !== null && L.floods[i]) flood(c, L.floods[i].dir, art()); });
         for (const [u, v] of food) if (seen(u - 14, v - 20, 28, 28)) snack(u, v);
@@ -6973,6 +7962,7 @@
           x.translate(-camX, -camY);
         }
         nameTags();
+        if (netMode) shoutTags();
         x.restore();
 
         hud();
@@ -6989,7 +7979,9 @@
           x.globalAlpha = Math.min(1, introT / 25);
           bigText(race ? MAP_META[map].name : `${MAP_META[map].name} · Nivel ${lv + 1}`, VIEW_W / 2, my - 47, 20, '#ffc83d');
           fitText(L.name || `Nivel ${lv + 1}`, VIEW_W / 2, my, 42);
-          if (L.flat) fitText(TIPS[lv % TIPS.length], VIEW_W / 2, my + 30, 17);
+          const last = resNote && res && res[0] === map && res[1] === lv - 1; // cómo les fue en el anterior
+          if (last) fitText(resNote, VIEW_W / 2, my + 32, 19);
+          else if (L.flat) fitText(TIPS[lv % TIPS.length], VIEW_W / 2, my + 30, 17);
           x.globalAlpha = 1;
         } else if (T - note[1] < 170 && !won && !gameOver) {
           x.globalAlpha = Math.min(1, (170 - T + note[1]) / 25);
@@ -7130,12 +8122,17 @@
         });
       }
 
+      // Todo como se quedó la última vez
+      if (saved.name) playerNameInput.value = playerName = String(saved.name).slice(0, 16);
+      if (A[saved.skin]) wearSkin(saved.skin);
+      race = !!saved.race;
+      setLevel(saved.map || 0, saved.lv || 0);
       syncTouchSlots();
       buildCharPicker();
       buildMapPicker();
       syncMapPicker();
       netStatus.textContent = NET_HELP;
-      setPlayerCount(2);
+      setPlayerCount(saved.n || 2);
 
       // Selector de bandera de país
       try {
@@ -7254,6 +8251,7 @@
           lastBroadcast = now;
           broadcast(packState());
         }
+        stepMusic();
         if (inMenu) drawHero(now);
         else drawBetween(even ? 1 : Math.min(1, acc / STEP));
       }
@@ -7325,9 +8323,10 @@
         });
       }
 
-      if (/[?&]sim\b/.test(location.search)) buildSim();
+      if (SIM) buildSim();
       reset();
       requestAnimationFrame(loop);
+      comeBack();
     })();
   </script>
 </body>
