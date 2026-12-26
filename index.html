@@ -2784,11 +2784,12 @@
       });
 
       // Plataformas flotantes tal como están ahora (las rotas no salen)
-      function ledges() {
+      function ledges(from = -1e9, to = 1e9) {
         const L = LEVELS[lv];
         if (!L.flat) return [];
         const out = [];
         L.l.forEach(([u, v, w], idx) => {
+          if (u > to + 150 || u + w < from - 150) return;
           const st = crumbleState[idx];
           if ((st && st.phase === 'gone') || !shown(L, idx)) return;
           out.push([u + (shiftState[idx] ? shiftState[idx].offset : 0), v, w, idx, st ? st.phase : '']);
@@ -3960,6 +3961,7 @@
           if (jump || !q || Math.hypot(q.x - a.x, q.y - a.y) > 140) return [0, 0];
           return [q.x - a.x, q.y - a.y];
         });
+        settle();
         if (jump) {
           R = [];
           last = null;
@@ -3967,6 +3969,28 @@
         }
         if (gameOver || won) showEnd();
         else hideOverlay();
+      }
+
+      // La corrección no mete a nadie dentro de nada en lo que no esté de verdad: se queda pegado a su lado
+      function settle() {
+        const L = LEVELS[lv];
+        if (L.flat) p.forEach((a, i) => {
+          const q = skew[i];
+          if (!q || Math.abs(q[0]) + Math.abs(q[1]) < 0.5) return;
+          const { x: u0, y: v0 } = drawn(i);
+          const list = solids(Math.min(a.x, u0) - 30, Math.max(a.x, u0) + 30, Math.min(a.y, v0) - 30, Math.max(a.y, v0) + 30, true, true);
+          for (let it = 0; it < 2; it++) for (const [u, v, w, h, id] of list) {
+            const o = drawn(i);
+            if (w <= 6 || o.x + 12 <= u || o.x - 12 >= u + w || o.y + 17 <= v || o.y - 17 >= v + h) continue;
+            // Sale por el lado en el que está de verdad
+            const out = [[a.x + 12 - u, u - 12 - o.x, 0], [u + w - a.x + 12, u + w + 12 - o.x, 0], [a.y + 17 - v, 0, v - 17 - o.y], [v + h - a.y + 17, 0, v + h + 17 - o.y]]
+              .filter(z => z[0] < 0.5).sort((z, e) => Math.abs(z[1] + z[2]) - Math.abs(e[1] + e[2]))[0];
+            // Muy lejos sería un tirón y ya llega solo; de una caja se sale siempre, que además se mueve
+            if (!out || (id[0] !== 'c' && Math.abs(out[1] + out[2]) > 24)) continue;
+            q[0] += out[1];
+            q[1] += out[2];
+          }
+        });
       }
 
       // Un paso adelantado con mis teclas; los demás siguen con la última que se les conoce
@@ -3992,6 +4016,7 @@
           q[0] *= 0.86;
           q[1] *= 0.8;
         });
+        settle();
       }
 
       let relayTx = 0;
@@ -5218,7 +5243,7 @@
           if (st.phase === 'shake') crumbleState[key] = { phase: 'gone', timer: 110 + Math.max(150, 240 - (n - 1) * 25) };
           else {
             const [u, v, w] = L.l[key] || [0, 0, -99];
-            if (!p.some(a => a.x + 15 > u && a.x - 15 < u + w && a.y + 15 > v && a.y - 17 < v + 22)) delete crumbleState[key];
+            if (!p.some(a => a.x + 15 > u && a.x - 15 < u + w && a.y + 15 > v && a.y - 17 < v + 22) && !ropeAcross([u, v, w, 22])) delete crumbleState[key];
           }
         }
         for (const [idx, dx] of L.shift) {
@@ -5843,15 +5868,56 @@
         return [gt.x, top, gt.w, gt.y + gt.h - up - GATE_GAP - top];
       };
 
+      // Lo que hay de sólido por ahí, con su nombre: suelo, muros, repisas, cajas y puertas
+      function solids(x0, x1, y0, y1, doors, name) {
+        const L = LEVELS[lv];
+        const out = [];
+        const add = (u, v, w, h, kind, i) => {
+          if (w > 0 && h > 0 && u < x1 && u + w > x0 && v < y1 && v + h > y0) out.push(name ? [u, v, w, h, kind + i] : [u, v, w, h]);
+        };
+        (L.flat ? floorSegs() : L.p).forEach((q, i) => add(q[0], q[1], q[2], q[3], 'p', i));
+        if (!L.flat) return out;
+        for (let i = 0; i < L.b.length; i++) {
+          const q = L.b[i];
+          add(q[0], q[1], q[2], q[3] === undefined ? 130 : q[3], 'b', i);
+        }
+        for (const q of ledges(x0, x1)) add(q[0], q[1], q[2], 22, 'l', q[3]);
+        for (let i = 0; i < crates.length; i++) add(...crateBox(crates[i], i), 'c', i);
+        L.gates.forEach((gt, i) => { if ((gt.lie || doors) && gt.x < x1 && gt.x + gt.w > x0) add(...gateBox(gt, i), 'g', i); });
+        return out;
+      }
+
       // Lo que la cuerda tiene que rodear: suelo, muros, repisas y cajas (y puertas, al dibujarla)
       function ropeWalls(x0, x1, y0, y1, doors) {
-        const L = LEVELS[lv];
-        let list = L.flat
-          ? floorSegs().concat(L.b.map(([u, v, w, h = 130]) => [u, v, w, h]), ledges().map(([u, v, w]) => [u, v, w, 22]), crates.map(crateBox))
-          : L.p;
-        if (L.flat) L.gates.forEach((gt, i) => { if (gt.lie || doors) list.push(gateBox(gt, i)); });
-        return list.filter(([u, v, w, h]) => u < x1 && u + w > x0 && v < y1 && v + h > y0);
+        const list = solids(x0 - SLIT, x1 + SLIT, y0 - SLIT, y1 + SLIT, doors);
+        return (LEVELS[lv].flat && list.length > 1 ? list.map(q => noSlit(q, list)) : list).filter(([u, v, w, h]) => u < x1 && u + w > x0 && v < y1 && v + h > y0);
       }
+
+      // Las rendijas más estrechas que la cuerda están cerradas para ella: la más baja de las dos piezas llega hasta la otra
+      const SLIT = 12;
+      function noSlit(q, list) {
+        let [u, v, w, h] = q;
+        for (const [a, b, c, d] of list) {
+          if (d < q[3] || b >= q[1] + q[3] || b + d <= q[1]) continue;
+          const right = a - q[0] - q[2];
+          const left = q[0] - a - c;
+          if (right > 0 && right < SLIT) w += Math.max(0, a - u - w);
+          else if (left > 0 && left < SLIT) {
+            const to = Math.min(u, a + c);
+            w += u - to;
+            u = to;
+          }
+        }
+        return [u, v, w, h];
+      }
+
+      // ¿Pasa la cuerda de alguien por ahí?
+      const ropeAcross = box => !race && !cut() && p.some((b, i) => {
+        if (!i) return false;
+        const a = p[i - 1];
+        const pts = [[a.x, a.y], ...bendsOf(a, b), [b.x, b.y]];
+        return pts.some((q, j) => j && crosses(pts[j - 1][0], pts[j - 1][1], q[0], q[1], box, 0));
+      });
 
       // ¿El tramo de (x0, y0) a (x1, y1) se mete en el muro más de `m` puntos?
       function crosses(x0, y0, x1, y1, [u, v, w, h], m) {
@@ -5894,8 +5960,8 @@
         const near = most ? Math.sqrt(most * most - (x1 - x0) ** 2 - (y1 - y0) ** 2) / 2 + 4 : 220;
         const walls = solid(Math.min(x0, x1) - near, Math.max(x0, x1) + near, Math.min(y0, y1) - near, Math.max(y0, y1) + near);
         const spots = [[x0, y0]];
-        for (const [u, v, w, h] of walls) {
-          for (const c of [[u - off, v - off], [u + w + off, v - off], [u - off, v + h + off], [u + w + off, v + h + off]]) {
+        for (const [u, v, w, h, id] of walls) {
+          for (const c of [[u - off, v - off, id, 0], [u + w + off, v - off, id, 1], [u - off, v + h + off, id, 2], [u + w + off, v + h + off, id, 3]]) {
             if (most && Math.hypot(c[0] - x0, c[1] - y0) + Math.hypot(c[0] - x1, c[1] - y1) > most) continue;
             if (!walls.some(([q, e, z, k]) => c[0] > q && c[0] < q + z && c[1] > e && c[1] < e + k)) spots.push(c);
           }
@@ -5938,49 +6004,192 @@
       // Cuánta cuerda hace falta tal como están ahora
       const ropeNeeded = () => Math.max(150, ...p.slice(1).map((b, i) => ropeSpan(p[i], b, bendsOf(p[i], b))));
 
-      // Lo mismo que rodea la cuerda, pero engordado con la mitad de su grosor y lo que sobresale
-      // el césped: si su centro no entra aquí, no se la ve montada encima de nada.
-      // `ends` son los dos jugadores; `planks`, si cuentan las tablas y los ascensores
-      function ropeSkins(x0, x1, y0, y1, ends, planks) {
-        const L = LEVELS[lv];
+      // Lo que la cuerda aparta o deja delante, según convenga: tablas, balancines, muelles, botones y pinchos.
+      // Cada pieza lleva su nombre, para saber si la cuerda ya pasaba por detrás
+      function ropeBits(L, x0, x1, y0, y1) {
         const out = [];
-        const add = (list, side, top, under) => {
-          for (const [u, v, w, h] of list) {
-            if (w <= 0 || h <= 0) continue;
-            // Quien roza un bloque no puede tener la cuerda más lejos de él que su propio cuerpo
-            for (const s of [1, 0.3]) {
-              const q = [u - side * s, v - top * s, w + side * 2 * s, h + (top + under) * s];
-              if (ends.some(([z, e]) => z > q[0] && z < q[0] + q[2] && e > q[1] && e < q[1] + q[3])) continue;
-              if (q[0] < x1 && q[0] + q[2] > x0 && q[1] < y1 && q[1] + q[3] > y0) out.push(q);
-              break;
-            }
+        const add = (id, u, v, w, h, side, top) => { if (u - 9 < x1 && u + w + 9 > x0 && v - 9 < y1 && v + h + 9 > y0) out.push([[u, v, w, h, id], side, top]); };
+        movers(L).forEach(([u, v, w, h], i) => add(`~m${i}`, u, v, w, h, 6.5, 6.5));
+        // Los pinchos seguidos son una sola pieza
+        if (!L.rows) L.rows = L.k.reduce((r, [u, v]) => { const z = r[r.length - 1]; if (z && z[1] === v && Math.abs(u - z[0] - z[2]) < 6) z[2] = u + 27 - z[0]; else r.push([u, v, 27]); return r; }, []);
+        L.rows.forEach(([u, v, w], i) => add(`~k${i}`, u, v - (L.flat ? 26 : 22), w, L.flat ? 28 : 24, 4, 5.5));
+        if (!L.flat) return out;
+        L.flips.forEach((q, i) => {
+          if (q[0] - 90 > x1 || q[0] + 90 < x0) return;
+          const lean = tilt[i] === undefined ? flipState[i] || 1 : tilt[i];
+          const mid = u => q[1] - 21 + lean * (u - q[0]) / FLIP * 18;
+          for (let j = 0; j < 12; j++) {
+            const u = q[0] - 66 + j * 11;
+            const top = Math.min(mid(u), mid(u + 11)) - 5;
+            add(`~f${i}`, u, top, 11, Math.max(mid(u), mid(u + 11)) + 5 - top, 5, 4.5);
           }
-        };
-        add(floorSegs(), 8, 6.5, 6.5);
-        if (L.flat) {
-          add(L.b.map(([u, v, w, h = 130]) => [u, v, w, h]), 8, 6.5, 10.5);
-          add(ledges().map(([u, v, w]) => [u, v, w, 22]), 8, 6.5, 6.5);
-          add(crates.map(crateBox), 6.5, 6.5, 6.5);
-          add(L.gates.map(gateBox), 5, 5, 5);
-        }
-        if (planks) add(movers(L), 6.5, 6.5, 6.5);
+          add(`~f${i}`, q[0] - 9, q[1] - 18, 18, 18, 5, 5);
+        });
+        (L.springs || []).forEach((u, i) => add(`~s${i}`, u - 21, FLOOR - 23, 42, 23, 6, 6));
+        L.buttons.forEach((bt, i) => { const top = 13 - (btnState[i] || 0) * 8; add(`~b${i}`, bt.x - 17, bt.y - top, 34, top, 6, 6); });
+        L.calls.forEach((bt, i) => { const top = pressed(bt) ? 5 : 13; add(`~c${i}`, bt.x - 17, bt.y - top, 34, top, 6, 6); });
         return out;
       }
 
-      // Por dónde se dibuja la cuerda: el camino más corto sin pisar nada
-      function ropeWay(x0, y0, x1, y1) {
-        const ends = [[x0, y0], [x1, y1]];
-        const way = planks => {
-          const solid = (u, v, w, h) => ropeSkins(u, v, w, h, ends, planks);
-          const straight = !solid(Math.min(x0, x1), Math.max(x0, x1), Math.min(y0, y1), Math.max(y0, y1)).some(q => crosses(x0, y0, x1, y1, q, 0.5));
-          const bends = straight ? [] : shortest(x0, y0, x1, y1, solid, 0, 0.5) || ropeBends(x0, y0, x1, y1, true);
-          return { path: [ends[0], ...bends, ends[1]], solid };
+      // Todo engordado con la mitad del grosor de la cuerda y lo que sobresale el césped: si su centro
+      // no entra aquí, no se la ve montada encima de nada. `ends` son los dos jugadores
+      function ropeSkins(x0, x1, y0, y1, ends) {
+        const L = LEVELS[lv];
+        const out = [];
+        const add = ([u, v, w, h, id], side, top, under) => {
+          if (w <= 0 || h <= 0) return;
+          // Quien roza un bloque no puede tener la cuerda más lejos de él que su propio cuerpo
+          for (const s of [1, 0.3]) {
+            const q = [u - side * s, v - top * s, w + side * 2 * s, h + (top + under) * s, id];
+            if (ends.some(([z, e]) => z > q[0] && z < q[0] + q[2] && e > q[1] && e < q[1] + q[3])) continue;
+            if (q[0] < x1 && q[0] + q[2] > x0 && q[1] < y1 && q[1] + q[3] > y0) out.push(q);
+            break;
+          }
         };
-        const round = way(true);
-        if (round.path.length < 3) return round;
-        // Las tablas se atraviesan saltando: si rodearlas alarga mucho la cuerda, pasa por detrás
-        const behind = way(false);
-        return pathLen(round.path) > pathLen(behind.path) + 60 ? behind : round;
+        const SKIN = { p: [8, 6.5, 6.5], b: [8, 6.5, 10.5], l: [8, 6.5, 6.5], c: [7, 7, 7], g: [5.5, 5.5, 5] };
+        for (const q of solids(x0 - 11, x1 + 11, y0 - 11, y1 + 11, true, true)) add(q, ...SKIN[q[4][0]]);
+        for (const [q, side, top] of ropeBits(L, x0, x1, y0, y1)) add(q, side, top, 6);
+        return out;
+      }
+
+      const soft = z => z[4][0] === '~';
+      const hits = (pts, z, m) => pts.some((q, j) => j && crosses(pts[j - 1][0], pts[j - 1][1], q[0], q[1], z, m));
+      const corner = ([u, v, w, h, id], c, m) => [c % 2 ? u + w - m : u + m, c > 1 ? v + h - m : v + m, id, c];
+
+      // Tensa un camino sin levantarlo por encima de nada: cada quiebro se acorta hasta dar con las esquinas que abraza
+      function tauten(pts, boxes) {
+        for (let n2 = 0; n2 < 60; n2++) {
+          let moved = false;
+          for (let i = 1; i < pts.length - 1; i++) {
+            const u = pts[i - 1];
+            const v = pts[i];
+            const w = pts[i + 1];
+            const turn = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+            const far = (o, a, b) => turn(o, a, b) * way / (Math.hypot(a[0] - o[0], a[1] - o[1]) || 1); // cuánto se sale `b` de la recta o-a
+            const way = Math.sign(turn(u, w, v));
+            const held = [];
+            if (way) for (const z of boxes) {
+              if (z[0] > Math.max(u[0], v[0], w[0]) || z[0] + z[2] < Math.min(u[0], v[0], w[0]) || z[1] > Math.max(u[1], v[1], w[1]) || z[1] + z[3] < Math.min(u[1], v[1], w[1])) continue;
+              for (let c = 0; c < 4; c++) {
+                const e = corner(z, c, 0);
+                const q = corner(z, c, 3); // la cosa tiene que quedar por dentro del quiebro
+                if (far(u, w, e) > 0.5 && far(u, v, e) < 0.7 && far(v, w, e) < 0.7 && far(u, v, q) < 0 && far(v, w, q) < 0) held.push(e);
+              }
+            }
+            // La envolvente de esas esquinas, de un vecino al otro
+            const hull = [];
+            let at = u;
+            while (held.length) {
+              let next = w;
+              for (const e of held) {
+                const t = far(at, next, e);
+                if (t > 0.5 || (t > -0.5 && next !== w && Math.hypot(e[0] - at[0], e[1] - at[1]) > Math.hypot(next[0] - at[0], next[1] - at[1]))) next = e;
+              }
+              if (next === w || hull.length > 12) break;
+              hull.push(next);
+              held.splice(held.indexOf(next), 1);
+              at = next;
+            }
+            if (hull.length === 1 && Math.hypot(hull[0][0] - v[0], hull[0][1] - v[1]) < 0.01) {
+              pts[i] = hull[0];
+              continue;
+            }
+            pts.splice(i, 1, ...hull);
+            moved = true;
+            break;
+          }
+          if (!moved) break;
+        }
+        return pts;
+      }
+
+      // Lleva el camino de antes a donde están ahora los dos jugadores y las cosas
+      function dragWay(old, a, b, boxes) {
+        const pts = [a];
+        const step2 = (q, z) => { if (!boxes.some(e => crosses(q[0], q[1], z[0], z[1], e, 0.5))) pts.push(q === a || q === b ? z : q); };
+        step2(a, old[0]);
+        for (const q of old.slice(1, -1)) {
+          const z = boxes.find(e => e[4] === q[2] && (e[4][1] !== 'f' || Math.abs(corner(e, q[3], 0)[0] - q[0]) < 3));
+          pts.push(z ? corner(z, q[3], 0) : q);
+        }
+        step2(b, old[old.length - 1]);
+        pts.push(b);
+        // Lo que se ha metido un poco en un tramo lo empuja
+        for (let j = 1, n2 = 0; j < pts.length && n2 < 24; j++) {
+          const u = pts[j - 1];
+          const v = pts[j];
+          const d = Math.hypot(v[0] - u[0], v[1] - u[1]);
+          for (const z of boxes) {
+            if (!crosses(u[0], u[1], v[0], v[1], z, 0.5)) continue;
+            const side = q => ((v[0] - u[0]) * (q[1] - u[1]) - (v[1] - u[1]) * (q[0] - u[0])) / d;
+            const cs = [0, 1, 2, 3].map(c => corner(z, c, 0));
+            const mid = side([z[0] + z[2] / 2, z[1] + z[3] / 2]);
+            const push = cs.filter(q => side(q) * mid < 0);
+            if (!push.length || push.length > 2 || push.some(q => Math.abs(side(q)) > 12)) continue;
+            push.sort((q, e) => (q[0] - e[0]) * (v[0] - u[0]) + (q[1] - e[1]) * (v[1] - u[1]));
+            pts.splice(j, 0, ...push);
+            n2++;
+            j--;
+            break;
+          }
+        }
+        return tauten(pts, boxes);
+      }
+
+      // Por dónde va la cuerda. Recuerda por qué lado pasaba de cada cosa: no salta al otro lado de una
+      // repisa por ser más corto, solo cuando ya no daría de sí para seguir por donde iba
+      function ropeWay(line, x0, y0, x1, y1) {
+        const a = [x0, y0];
+        const b = [x1, y1];
+        const far = Math.hypot(x1 - x0, y1 - y0);
+        const most = Math.max(ropeLen, far) + 45; // lo que da de sí al doblar
+        const room = (most + 160 - far) / 2 + 12;
+        const all = ropeSkins(Math.min(x0, x1) - room, Math.max(x0, x1) + room, Math.min(y0, y1) - room, Math.max(y0, y1) + room, [a, b]);
+        const hide = line.hide || (line.hide = new Set());
+        // Lo que tenía delante vuelve a apartarla cuando la cuerda ha salido de ahí
+        if (line.way) for (const id of hide) if (!all.some(z => z[4] === id && (hits(line.map(o => [o.x, o.y]), z, 0.5) || hits([a, b], z, 0.5)))) hide.delete(id);
+        let boxes = all.filter(z => !hide.has(z[4]));
+        let path = null;
+        let old = line.way;
+        if (old && Math.hypot(old[0][0] - x0, old[0][1] - y0) + Math.hypot(old[old.length - 1][0] - x1, old[old.length - 1][1] - y1) > 90) old = null; // los han cambiado de sitio
+        if (old) {
+          for (let n2 = 0; n2 < 4; n2++) {
+            path = dragWay(old, a, b, boxes);
+            const hit = boxes.filter(z => hits(path, z, 1.1));
+            if (!hit.length) break;
+            path = null;
+            if (!hit.every(soft)) break;
+            hit.forEach(z => hide.add(z[4]));
+            boxes = all.filter(z => !hide.has(z[4]));
+          }
+        }
+        if (!path || path.length > 14 || (pathLen(path) > most && --line.wait < 0)) {
+          line.wait = 8; // buscar camino es lo más caro: si no lo hay más corto, no se repite en cada paso
+          const find = list => {
+            if (!list.some(z => hits([a, b], z, 0.5))) return [a, b];
+            const way = ropePath(x0, y0, x1, y1, () => list, 0, 0.5, most + 160);
+            return way && [a, ...way, b];
+          };
+          const hard = all.filter(z => !soft(z));
+          let short = find(all);
+          let bare = short && (short.length < 3 || hard.length === all.length) ? short : find(hard);
+          // Sin salida, o con una vuelta que ninguna cuerda daría: recta, por detrás de lo que haya
+          if (!bare) bare = [a, b];
+          // Las tablas se atraviesan saltando: si rodearlas alarga mucho la cuerda, pasa por detrás
+          const around = short && pathLen(short) <= pathLen(bare) + 60;
+          if (!around) short = bare;
+          if (!path || path.length > 14 || pathLen(short) < pathLen(path) - 20) {
+            hide.clear();
+            if (!around) all.forEach(z => { if (soft(z) && hits(short, z, 0.5)) hide.add(z[4]); });
+            path = short;
+            if (old) line.slip = 9;
+          }
+        }
+        line.way = path;
+        const xs = line.map(o => o.x).concat(path.map(q => q[0]));
+        const ys = line.map(o => o.y).concat(path.map(q => q[1]));
+        const [l, r, t, d] = [Math.min(...xs) - 30, Math.max(...xs) + 30, Math.min(...ys) - 30, Math.max(...ys) + 30];
+        return { path, land: all.filter(z => z[0] < r && z[0] + z[2] > l && z[1] < d && z[1] + z[3] > t && !hide.has(z[4]) && (soft(z) || !hits(path, z, 2))) };
       }
 
       // Un tramo que corta una esquina se aparta hasta rozarla
@@ -6030,77 +6239,112 @@
           const a = p[i - 1];
           const b = p[i];
           const N = 16;
-          const { path, solid } = ropeWay(a.x, a.y + 8, b.x, b.y + 8);
-          const land = solid(Math.min(a.x, b.x) - 90, Math.max(a.x, b.x) + 90, Math.min(a.y, b.y) - 200, Math.max(a.y, b.y) + 200);
-          const long = path.length > 2 ? Math.max(ropeLen, pathLen(path)) : ropeLen;
           if (R[i - 1] && Math.hypot(R[i - 1][0].x - a.x, R[i - 1][0].y - a.y) > 200) R[i - 1] = null;
           const q = R[i - 1] || (R[i - 1] = Array.from({ length: N + 1 }, (_, j) => {
             const u = a.x + (b.x - a.x) * j / N;
             const v = a.y + 8 + (b.y - a.y) * j / N;
             return { x: u, y: v, px: u, py: v };
           }));
+          const { path, land } = ropeWay(q, a.x, a.y + 8, b.x, b.y + 8);
+          const long = path.length > 2 ? Math.max(ropeLen, pathLen(path)) : ropeLen;
           const old = q.map(o => [o.x, o.y]);
-          for (const o of q) {
-            const vx = Math.max(-14, Math.min(14, (o.x - o.px) * 0.96));
-            const vy = Math.max(-14, Math.min(14, (o.y - o.py) * 0.96));
-            o.px = o.x;
-            o.py = o.y;
-            o.x += vx;
-            o.y += vy + 0.45;
+          const through = (pts, m) => land.some(w => hits(pts, w, m));
+          if (q.slip) { // por ese lado ya no daba de sí: se desliza por detrás hasta el otro
+            const to = q.map(() => ({}));
+            layRope(to, path);
+            if (q.slip === 9 && !q.some((o, j) => Math.hypot(to[j].x - o.x, to[j].y - o.y) > 40)) q.slip = 1; // casi no se mueve
+            q.forEach((o, j) => {
+              const f = j && j < N ? 1 / q.slip : 1; // las puntas no se sueltan de los jugadores
+              o.px = o.x += (to[j].x - o.x) * f;
+              o.py = o.y += (to[j].y - o.y) * f;
+            });
+            q.slip--;
+            q.fresh = false;
+          } else {
+            swing(q, a, b, long, land);
+            // Si algún tramo quedó atravesando algo, la cuerda se vuelve a tender rodeándolo
+            if ((path.length > 2 && pathLen(path) > long * 0.93) || through(q.map(o => [o.x, o.y]), 1.6)) layRope(q, path);
+            // Si para llegar ahí cruzó algo, no se dibujan los pasos intermedios
+            q.fresh = through(q.map((o, j) => [(o.x + old[j][0]) / 2, (o.y + old[j][1]) / 2]), 1.6);
           }
-          for (let it = 0; it < 24; it++) {
-            Object.assign(q[0], { x: a.x, y: a.y + 8 });
-            Object.assign(q[N], { x: b.x, y: b.y + 8 });
-            for (let j = 0; j < N; j++) {
-              const m = q[j];
-              const n2 = q[j + 1];
-              const dx = n2.x - m.x;
-              const dy = n2.y - m.y;
-              const d = Math.hypot(dx, dy) || 1;
-              const f = (d - long / N) / d / 2;
-              if (f > 0) {
-                m.x += dx * f;
-                m.y += dy * f;
-                n2.x -= dx * f;
-                n2.y -= dy * f;
-              }
-            }
-            if (it % 2) for (const o of q) {
-              for (const [px, py, pw, ph] of land) {
-                if (o.x > px && o.x < px + pw && o.y > py && o.y < py + ph) {
-                  const dt = o.y - py;
-                  const db = (py + ph) - o.y;
-                  const dl = o.x - px;
-                  const dr = (px + pw) - o.x;
-                  const mn = Math.min(dt, db, dl, dr);
-                  if (mn === dt) {
-                    o.y = py;
-                    o.px += (o.x - o.px) * 0.25;
-                  } else if (mn === db) {
-                    o.y = py + ph;
-                  } else if (mn === dl) {
-                    o.x = px;
-                  } else {
-                    o.x = px + pw;
-                  }
-                }
-              }
-            }
-            if (it % 2) for (const box of land) for (let j = 1; j <= N; j++) offCorner(q[j - 1], q[j], box);
-          }
-          // Si algún tramo quedó atravesando algo, la cuerda se vuelve a tender rodeándolo
-          Object.assign(q[0], { x: a.x, y: a.y + 8 });
-          Object.assign(q[N], { x: b.x, y: b.y + 8 });
-          const through = pts => pts.some(([u, v], j) => j && land.some(w => crosses(pts[j - 1][0], pts[j - 1][1], u, v, w, 2.5)));
-          if ((path.length > 2 && pathLen(path) > long * 0.93) || through(q.map(o => [o.x, o.y]))) layRope(q, path);
-          // Si para llegar ahí cruzó algo, no se dibujan los pasos intermedios
-          q.fresh = through(q.map((o, j) => [(o.x + old[j][0]) / 2, (o.y + old[j][1]) / 2]));
-          // Y si aun así queda algo en medio, la cuerda pasa por detrás
+          // Lo que aun así quede en medio la tapa: la cuerda pasa por detrás
+          const seen = q.map(o => [o.x, o.y]);
           const xs = q.map(o => o.x);
           const ys = q.map(o => o.y);
-          q.over = ropeWalls(Math.min(...xs) - 6, Math.max(...xs) + 6, Math.min(...ys) - 6, Math.max(...ys) + 6, true).concat(movers(LEVELS[lv]))
-            .filter(w => q.some((o, j) => j && crosses(q[j - 1].x, q[j - 1].y, o.x, o.y, w, -3.5)));
+          const area = [Math.min(...xs) - 6, Math.max(...xs) + 6, Math.min(...ys) - 6, Math.max(...ys) + 6];
+          q.over = ropeWalls(...area, true).concat(ropeBits(LEVELS[lv], ...area).map(z => z[0]).filter(z => z[4][1] !== 'k')).filter(w => hits(seen, w, -5.5));
         }
+      }
+
+      // Un paso de la cuerda: cae, tira de sus nudos y se apoya en lo que encuentra
+      function swing(q, a, b, long, land) {
+        const N = q.length - 1;
+        const bit = long / N;
+        const near = land.length;
+        for (let j = 0; j <= N; j++) {
+          const o = q[j];
+          const vx = Math.max(-14, Math.min(14, (o.x - o.px) * 0.96));
+          const vy = Math.max(-14, Math.min(14, (o.y - o.py) * 0.96));
+          o.px = o.x;
+          o.py = o.y;
+          o.x += vx;
+          o.y += vy + 0.45;
+        }
+        const pin = () => {
+          q[0].x = a.x;
+          q[0].y = a.y + 8;
+          q[N].x = b.x;
+          q[N].y = b.y + 8;
+        };
+        for (let it = 0; it < 24; it++) {
+          pin();
+          for (let j = 0; j < N; j++) {
+            const m = q[j];
+            const o = q[j + 1];
+            const dx = o.x - m.x;
+            const dy = o.y - m.y;
+            const d2 = dx * dx + dy * dy;
+            if (d2 <= bit * bit) continue;
+            const f = 0.5 - bit / Math.sqrt(d2) / 2;
+            m.x += dx * f;
+            m.y += dy * f;
+            o.x -= dx * f;
+            o.y -= dy * f;
+          }
+          if (!(it % 2)) continue;
+          for (let k2 = 0; k2 < near; k2++) {
+            const z = land[k2];
+            const u = z[0];
+            const v = z[1];
+            const r = u + z[2];
+            const d = v + z[3];
+            for (let j = 0; j <= N; j++) {
+              const o = q[j];
+              if (o.x <= u || o.x >= r || o.y <= v || o.y >= d) continue;
+              const mn = Math.min(o.y - v, d - o.y, o.x - u, r - o.x);
+              if (mn === o.y - v) {
+                o.y = v;
+                o.px += (o.x - o.px) * 0.25;
+              } else if (mn === d - o.y) o.y = d;
+              else if (mn === o.x - u) o.x = u;
+              else o.x = r;
+            }
+          }
+          for (let k2 = 0; k2 < near; k2++) {
+            const z = land[k2];
+            const u = z[0];
+            const v = z[1];
+            const r = u + z[2];
+            const d = v + z[3];
+            for (let j = 1; j <= N; j++) {
+              const m = q[j - 1];
+              const o = q[j];
+              if ((m.x <= u && o.x <= u) || (m.x >= r && o.x >= r) || (m.y <= v && o.y <= v) || (m.y >= d && o.y >= d)) continue;
+              offCorner(m, o, z);
+            }
+          }
+        }
+        pin();
       }
 
       // ---- DIBUJO ----
@@ -9364,21 +9608,27 @@
         floodState.forEach((c, i) => { if (c !== null && L.floods[i]) flood(c, L.floods[i].dir, art()); });
         for (const [u, v] of food) if (seen(u - 14, v - 20, 28, 28)) snack(u, v);
         for (const q of pw) if (seen(q[0] - 24, q[1] - 28, 48, 56)) power(q);
-        for (const [sx, sy] of L.k) if (seen(sx - 5, sy - 26, 40, 30)) spikes(sx, sy);
         flagpole(L.goalX, L.goalY);
 
         for (const q of race || pot.sin > 0 ? [] : R.slice(0, p.length - 1)) {
           const over = q.over && q.over.length;
           if (over) {
             x.save();
-            x.beginPath();
-            x.rect(camX - 50, camY - 50, VIEW_W + 100, VIEW_H + 100);
-            for (const [u, v, w, h] of q.over) { x.moveTo(u, v); x.lineTo(u, v + h); x.lineTo(u + w, v + h); x.lineTo(u + w, v); x.closePath(); }
-            x.clip();
+            for (const [u, v, w, h] of q.over) {
+              x.beginPath();
+              x.rect(camX - 50, camY - 50, VIEW_W + 100, VIEW_H + 100);
+              x.moveTo(u - 1, v - 1);
+              x.lineTo(u - 1, v + h + 1);
+              x.lineTo(u + w + 1, v + h + 1);
+              x.lineTo(u + w + 1, v - 1);
+              x.closePath();
+              x.clip();
+            }
           }
           rope(() => q.forEach((o, j) => (j ? x.lineTo(o.x, o.y) : x.moveTo(o.x, o.y))), syncState.locked);
           if (over) x.restore();
         }
+        for (const [sx, sy] of L.k) if (seen(sx - 5, sy - 26, 40, 30)) spikes(sx, sy);
         const mood = won ? 'win' : fail || gameOver ? 'sad' : '';
         if (show) drawShow();
         else p.forEach((a, i) => {
