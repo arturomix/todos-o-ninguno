@@ -3,6 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Todos o ninguno">
   <title>Todos o ninguno</title>
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600&family=Noto+Color+Emoji&display=swap" rel="stylesheet">
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
@@ -85,11 +88,18 @@
       display: block;
     }
 
-    .hero-mute {
+    .hero-tools {
       position: absolute;
       top: calc(12px + env(safe-area-inset-top, 0px));
       right: calc(12px + env(safe-area-inset-right, 0px));
       z-index: 2;
+      display: flex;
+      gap: 10px;
+    }
+
+    .hero-tools button {
+      display: grid;
+      place-items: center;
       width: 46px;
       height: 44px;
       padding: 0;
@@ -118,7 +128,22 @@
         0 7px 0 var(--ink), 2px 6px 0 var(--ink), -2px 6px 0 var(--ink);
     }
 
+    .hero-tools svg {
+      width: 24px;
+      height: 24px;
+      fill: none;
+      stroke: var(--ink);
+      stroke-width: 3;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    @media (max-width: 340px) {
+      .hero .subtitle { display: none; }
+    }
+
     @media (max-width: 480px) {
+      .hero-tools { flex-direction: column; }
       .hero-text { padding-left: 10px; padding-right: 64px; }
       .hero-text h1 { font-size: min(2.2rem, 9.4vw); }
     }
@@ -910,6 +935,10 @@
       cursor: pointer;
     }
 
+    #full-btn {
+      grid-column: 1 / -1;
+    }
+
     /* El interruptor: verde y a la derecha cuando suena */
     .pause-sound i {
       flex: none;
@@ -938,6 +967,35 @@
 
     .pause-sound [aria-checked=true] i::before {
       transform: translateX(16px);
+    }
+
+    #full-help {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      display: grid;
+      place-items: center;
+      padding: 16px;
+      background: rgba(20, 27, 48, 0.6);
+    }
+
+    #full-help ol {
+      margin: 0;
+      padding-left: 1.3em;
+      display: grid;
+      gap: 0.5em;
+      line-height: 1.35;
+    }
+
+    #full-help svg {
+      width: 1.3em;
+      height: 1.3em;
+      vertical-align: -0.25em;
+      fill: none;
+      stroke: #0a84ff;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
     }
 
     @media (hover: hover) {
@@ -1215,7 +1273,10 @@
     <section id="menu-screen" aria-label="Menú principal">
       <header class="hero">
         <canvas id="hero" aria-hidden="true"></canvas>
-        <button id="mute-btn" class="mute-btn hero-mute" type="button" aria-label="Sonido" title="Sonido">🔊</button>
+        <div class="hero-tools">
+          <button id="hero-full-btn" type="button" aria-label="Pantalla completa" title="Pantalla completa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+          <button id="mute-btn" class="mute-btn" type="button" aria-label="Sonido" title="Sonido">🔊</button>
+        </div>
         <div class="hero-text">
           <h1>Todos o ninguno</h1>
           <p class="subtitle">Van atados con una cuerda: llegan todos a la bandera o no llega ninguno.</p>
@@ -1338,6 +1399,7 @@
             <div class="pause-sound">
               <button id="music-btn" type="button" role="switch" aria-checked="true">Música<i></i></button>
               <button id="fx-btn" type="button" role="switch" aria-checked="true">Efectos<i></i></button>
+              <button id="full-btn" type="button" role="switch" aria-checked="false">Pantalla completa<i></i></button>
             </div>
             <button id="pause-exit-btn" class="action-btn" type="button">Salir al menú principal<small id="pause-exit-note"></small></button>
           </div>
@@ -1361,6 +1423,19 @@
 
       <div id="t" aria-label="Controles táctiles"></div>
     </section>
+
+    <!-- En el iPhone no se puede quitar la barra con un botón -->
+    <div id="full-help" class="hidden" role="dialog" aria-modal="true" aria-labelledby="full-help-title">
+      <div class="pause-card">
+        <h3 id="full-help-title">Sin la barra en el iPhone</h3>
+        <ol>
+          <li>Toca Compartir <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M8 10H5v11h14V10h-3"/></svg></li>
+          <li>Elige «Añadir a pantalla de inicio»</li>
+          <li>Abre el juego desde ese icono</li>
+        </ol>
+        <button id="full-help-ok" class="action-btn start-btn" type="button">Entendido</button>
+      </div>
+    </div>
   </main>
 
   <script>
@@ -1386,6 +1461,9 @@
       const musicBtn = document.getElementById('music-btn');
       const fxBtn = document.getElementById('fx-btn');
       const muteBtn = document.getElementById('mute-btn');
+      const fullBtn = document.getElementById('full-btn');
+      const heroFullBtn = document.getElementById('hero-full-btn');
+      const fullHelp = document.getElementById('full-help');
       const gameoverOverlay = document.getElementById('gameover-overlay');
       const overlayTitle = document.getElementById('overlay-title');
       const overlayDesc = document.getElementById('overlay-desc');
@@ -4513,6 +4591,7 @@
       // Si no hay nadie más conectado detiene el juego; en una sala los demás siguen jugando
       const frozen = () => menuOpen && (!netMode || soloInRoom());
       let menuText = '';
+      let menuAt = 0;
       function fillMenu() {
         const text = [
           frozen() ? 'En pausa' : 'Menú',
@@ -4528,6 +4607,7 @@
       function toggleMenu(open) {
         if (open === menuOpen || (open && (inMenu || !gameoverOverlay.classList.contains('hidden')))) return;
         menuOpen = open;
+        menuAt = performance.now();
         pauseBox.classList.toggle('hidden', !open);
         pauseBtn.setAttribute('aria-expanded', open);
         k = {}; // que nadie se quede corriendo
@@ -4547,7 +4627,52 @@
         restartLevel(mySlotIndex);
       };
       pauseExitBtn.onclick = () => goToMenu();
-      const menuItems = [resumeBtn, pauseResetBtn, musicBtn, fxBtn, pauseExitBtn];
+
+      // ---- PANTALLA COMPLETA ----
+      const root = document.documentElement;
+      const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+      const canFull = !!((document.fullscreenEnabled || document.webkitFullscreenEnabled) && (root.requestFullscreen || root.webkitRequestFullscreen));
+      // En el iPhone solo se consigue abriendo el juego desde la pantalla de inicio; si ya se abrió así, no hace falta
+      const tellHow = !canFull && /iPhone|iPod/.test(navigator.userAgent || '') && !navigator.standalone;
+      function toggleFull() {
+        if (tellHow) {
+          fullHelp.classList.remove('hidden');
+          return;
+        }
+        const done = isFull() ? (document.exitFullscreen || document.webkitExitFullscreen).call(document)
+          : root.requestFullscreen ? root.requestFullscreen({ navigationUI: 'hide' }) : root.webkitRequestFullscreen();
+        if (done && done.catch) done.catch(() => {}); // el navegador puede negarse
+      }
+      function showFull() {
+        const on = isFull();
+        const title = on ? 'Salir de pantalla completa' : 'Pantalla completa';
+        fullBtn.setAttribute('aria-checked', on);
+        heroFullBtn.title = title;
+        heroFullBtn.setAttribute('aria-label', title);
+        heroFullBtn.querySelector('path').setAttribute('d', on ? 'M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5' : 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5');
+      }
+      for (const b of [fullBtn, heroFullBtn]) b.classList.toggle('hidden', !canFull && !tellHow);
+      if (tellHow) {
+        fullBtn.removeAttribute('role');
+        fullBtn.removeAttribute('aria-checked');
+        fullBtn.querySelector('i').classList.add('hidden');
+      }
+      fullBtn.onclick = toggleFull;
+      heroFullBtn.onclick = () => {
+        toggleFull();
+        heroFullBtn.blur();
+      };
+      fullHelp.onclick = e => { if (e.target === fullHelp) fullHelp.classList.add('hidden'); };
+      document.getElementById('full-help-ok').onclick = () => fullHelp.classList.add('hidden');
+      for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) {
+        document.addEventListener(ev, () => {
+          showFull();
+          // Esc sale de la pantalla completa sin avisar al juego: que abra el menú igual que siempre
+          if (!isFull() && performance.now() - menuAt > 500) toggleMenu(true);
+        });
+      }
+
+      const menuItems = [resumeBtn, pauseResetBtn, musicBtn, fxBtn, ...(canFull || tellHow ? [fullBtn] : []), pauseExitBtn];
       addEventListener('keydown', e => {
         if (e.key === 'Escape') {
           if (e.repeat || isFormField(e.target)) return;
