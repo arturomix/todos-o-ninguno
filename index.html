@@ -529,39 +529,182 @@
       display: block;
     }
 
+    /* --u: lo que mide en pantalla una unidad del marcador; así el botón crece con los paneles */
     .hud-top-center {
+      --h: max(44px, calc(34px * var(--u, 1)));
       position: absolute;
-      top: 10px;
+      top: max(6px, calc(29px * var(--u, 1) - var(--h) / 2));
       left: 50%;
       transform: translateX(-50%);
       z-index: 10;
-      display: flex;
-      gap: 8px;
     }
 
-    .hud-top-center button {
-      height: 44px;
-      padding: 0 14px;
+    #pause-btn {
+      display: grid;
+      place-items: center;
+      width: var(--h);
+      height: var(--h);
+      padding: 0;
+      background: #fff;
+      border: max(3px, calc(2.5px * var(--u, 1))) solid var(--ink);
+      border-radius: 50%;
+      box-shadow: 0 max(3px, calc(2.5px * var(--u, 1))) 0 var(--ink);
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.12s ease;
+    }
+
+    #pause-btn svg {
+      width: 54%;
+      height: 54%;
+      fill: none;
+      stroke: var(--ink);
+      stroke-width: 4.5;
+      stroke-linecap: round;
+    }
+
+    #pause-btn:active {
+      transform: translateY(3px);
+      box-shadow: none;
+    }
+
+    .pause-overlay {
+      z-index: 30;
+    }
+
+    .pause-card {
+      width: min(20em, 100%);
+      max-height: 100%;
+      overflow: auto;
+      display: grid;
+      gap: 0.75em;
+      padding: 1em 1.25em 1.4em;
+      font-size: clamp(16px, calc(14px * var(--u, 1)), 24px);
+      background: var(--card);
+      border: 3px solid var(--line);
+      border-radius: 22px;
+      box-shadow: 0 8px 0 rgba(0, 0, 0, 0.35);
+    }
+
+    .pause-card h3 {
+      margin: 0;
+      font-size: 1.6em;
+      font-weight: 600;
+      line-height: 1.1;
+    }
+
+    .pause-card p {
+      margin: -0.5em 0 0.1em;
+      font-size: 0.95em;
+      line-height: 1.35;
+      white-space: pre-line;
+    }
+
+    .pause-card button.action-btn {
+      width: 100%;
+      font-size: 1em;
+      line-height: 1.2;
+    }
+
+    .pause-card small {
+      display: block;
+      font-size: 0.85em;
+      font-weight: 500;
+      opacity: 0.8;
+    }
+
+    .pause-sound {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.6em;
+    }
+
+    .pause-sound button {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      min-height: 46px;
+      padding: 0 0.6em;
       font: inherit;
       font-weight: 600;
-      color: var(--ink);
-      background: #fff;
-      border: 3px solid var(--ink);
+      color: var(--tx);
+      background: var(--soft);
+      border: 0;
       border-radius: 14px;
-      box-shadow: 0 4px 0 var(--ink);
       cursor: pointer;
-      white-space: nowrap;
     }
 
-    .hud-top-center .hud-menu-btn {
-      width: 46px;
-      padding: 0;
-      font-size: 1.2rem;
+    /* El interruptor: verde y a la derecha cuando suena */
+    .pause-sound i {
+      flex: none;
+      width: 42px;
+      height: 26px;
+      padding: 3px;
+      border: 3px solid var(--line);
+      border-radius: 13px;
+      background: #a9b3c6;
+      transition: background 0.12s ease;
     }
 
-    .hud-top-center button:active {
-      transform: translateY(4px);
-      box-shadow: none;
+    .pause-sound i::before {
+      content: '';
+      display: block;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #fff;
+      transition: transform 0.12s ease;
+    }
+
+    .pause-sound [aria-checked=true] i {
+      background: var(--go);
+    }
+
+    .pause-sound [aria-checked=true] i::before {
+      transform: translateX(16px);
+    }
+
+    @media (hover: hover) {
+      #pause-btn:hover {
+        background: var(--rope);
+      }
+
+      .pause-card button:hover {
+        filter: brightness(1.06) saturate(1.1);
+      }
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .pause-card {
+        animation: pause-in 0.14s ease-out;
+      }
+
+      @keyframes pause-in {
+        from {
+          opacity: 0;
+          transform: translateY(10px) scale(0.97);
+        }
+      }
+    }
+
+    /* Móvil en horizontal: en dos columnas para que quepa entero */
+    @media (max-height: 520px) {
+      .pause-card {
+        width: min(38em, 100%);
+        grid-template-columns: 1fr 1fr;
+        gap: 10px 12px;
+        padding: 12px 18px 18px;
+      }
+
+      .pause-card h3,
+      .pause-card p {
+        grid-column: 1 / -1;
+      }
+
+      .pause-card h3 {
+        font-size: 1.35em;
+      }
     }
 
     body:has(.gameover-overlay:not(.hidden)) #t {
@@ -627,7 +770,7 @@
 
     .net-banner {
       position: absolute;
-      top: 66px;
+      top: max(66px, calc(53px * var(--u, 1)));
       left: 50%;
       transform: translateX(-50%);
       z-index: 11;
@@ -797,7 +940,7 @@
     <section id="menu-screen" aria-label="Menú principal">
       <header class="hero">
         <canvas id="hero" aria-hidden="true"></canvas>
-        <button class="mute-btn hero-mute" type="button" aria-label="Sonido" title="Sonido">🔊</button>
+        <button id="mute-btn" class="mute-btn hero-mute" type="button" aria-label="Sonido" title="Sonido">🔊</button>
         <div class="hero-text">
           <h1>Todos o ninguno</h1>
           <p class="subtitle">Van atados con una cuerda: llegan todos a la bandera o no llega ninguno.</p>
@@ -873,11 +1016,9 @@
       <div class="canvas-wrap">
         <canvas id="c" width="800" height="470"></canvas>
 
-        <!-- Controles superiores en HUD -->
-        <div class="hud-top-center">
-          <button id="menu-btn" class="hud-menu-btn" type="button" aria-label="Volver al menú" title="Menú">☰</button>
-          <button id="hud-reset-btn" class="hud-reset-btn" type="button" aria-label="Reiniciar nivel" title="Reiniciar nivel">↻ Reiniciar</button>
-          <button class="hud-menu-btn mute-btn" type="button" aria-label="Sonido" title="Sonido">🔊</button>
+        <!-- Botón del menú de la partida -->
+        <div id="hud-top" class="hud-top-center">
+          <button id="pause-btn" type="button" aria-label="Menú de la partida (Esc)" title="Menú (Esc)" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></button>
         </div>
 
         <button id="use-btn" class="hidden" type="button" aria-label="Usar poder (E)" style="position:absolute;right:12px;top:45%;z-index:11;width:64px;height:64px;border-radius:50%;border:3px solid var(--ink);background:#ffc83d;font-size:28px;touch-action:none">✨</button>
@@ -893,6 +1034,21 @@
         </div>
 
         <div id="net-banner" class="net-banner hidden" role="status"></div>
+
+        <!-- Menú de la partida -->
+        <div id="pause" class="gameover-overlay pause-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+          <div class="pause-card">
+            <h3 id="pause-title">Menú</h3>
+            <p id="pause-sub"></p>
+            <button id="resume-btn" class="action-btn start-btn" type="button">Seguir jugando</button>
+            <button id="pause-reset-btn" class="action-btn" type="button"><span id="pause-reset-text">Reiniciar nivel</span><small>Vuelven todos al principio</small></button>
+            <div class="pause-sound">
+              <button id="music-btn" type="button" role="switch" aria-checked="true">Música<i></i></button>
+              <button id="fx-btn" type="button" role="switch" aria-checked="true">Efectos<i></i></button>
+            </div>
+            <button id="pause-exit-btn" class="action-btn" type="button">Salir al menú principal<small id="pause-exit-note"></small></button>
+          </div>
+        </div>
 
         <!-- Superposición rápida cuando se acaban las vidas o se gana -->
         <div id="gameover-overlay" class="gameover-overlay hidden" role="dialog" aria-live="polite">
@@ -924,8 +1080,19 @@
       const mapPicker = document.getElementById('map-picker');
       const lobbySlots = document.getElementById('lobby-slots');
       const btnStart = document.getElementById('start-btn');
-      const btnMenu = document.getElementById('menu-btn');
-      const btnHudReset = document.getElementById('hud-reset-btn');
+      const hudTop = document.getElementById('hud-top');
+      const pauseBtn = document.getElementById('pause-btn');
+      const pauseBox = document.getElementById('pause');
+      const pauseTitle = document.getElementById('pause-title');
+      const pauseSub = document.getElementById('pause-sub');
+      const pauseResetText = document.getElementById('pause-reset-text');
+      const pauseExitNote = document.getElementById('pause-exit-note');
+      const resumeBtn = document.getElementById('resume-btn');
+      const pauseResetBtn = document.getElementById('pause-reset-btn');
+      const pauseExitBtn = document.getElementById('pause-exit-btn');
+      const musicBtn = document.getElementById('music-btn');
+      const fxBtn = document.getElementById('fx-btn');
+      const muteBtn = document.getElementById('mute-btn');
       const gameoverOverlay = document.getElementById('gameover-overlay');
       const overlayTitle = document.getElementById('overlay-title');
       const overlayDesc = document.getElementById('overlay-desc');
@@ -975,6 +1142,7 @@
       const HOLD = 45;           // segundos que se le guarda el sitio a quien se le corta
       const BACK_LIMIT = 300000; // cuánto se intenta volver a la sala antes de rendirse
       let paused = false;        // invitado: el host dejó el juego en segundo plano
+      let menuOpen = false;      // tengo abierto el menú de la partida
       let backAt = 0;            // invitado: cuándo se cortó la conexión que se está rehaciendo
       let heard = 0;             // invitado: última vez que se supo del host
       let justIn = false;        // acaba de entrar y aún no ha llegado cómo va la partida
@@ -1037,7 +1205,8 @@
       let VIEW_H = 470;
       let viewScale = 1; // píxeles reales del canvas por unidad del juego
       let cssScale = 1;  // píxeles CSS por unidad del juego
-      let hudY = 0;      // baja el marcador cuando chocaría con los botones de arriba
+      let hudY = 0;      // baja el marcador en pantallas pequeñas para que quede a la altura del botón del menú
+      let narrow = false; // pantalla estrecha: el marcador va más corto para que quepa ese botón
       const MAX_FOOD = 5;
       const MAX_TRIES = 3;
 
@@ -2345,7 +2514,7 @@
         const maxCamX = Math.max(0, L.worldW - VIEW_W);
         // En los mapas de camino largo el suelo queda abajo y se ve el cielo de arriba
         const maxCamY = L.flat ? L.worldH - VIEW_H : Math.max(0, L.worldH - VIEW_H);
-        const minCamY = L.tall ? Math.min(maxCamY, L.top - hudY - 200) : L.flat ? Math.min(maxCamY, -hudY - 110) : hudY ? -hudY - 70 : 0; // deja sitio para que el marcador no tape los nombres
+        const minCamY = L.tall ? Math.min(maxCamY, L.top - hudY - 200) : L.flat ? Math.min(maxCamY, -hudY - 110) : narrow ? -hudY - 70 : 0; // deja sitio para que el marcador no tape los nombres
         let tx = avgX - VIEW_W * (L.tall ? 0.5 : L.flat ? 0.38 : 0.45);
         let ty = avgY - VIEW_H * 0.56;
         const me = netMode && p[mySlotIndex];
@@ -2371,6 +2540,8 @@
       }
 
       let bossZoom = 0; // en el móvil la cámara se aleja para que quepan el jefe y las placas
+      let hudUnit = '';
+      let hudMid = '';
       function resizeView() {
         const cssW = canvas.clientWidth;
         const cssH = canvas.clientHeight;
@@ -2390,7 +2561,13 @@
         }
         cssScale = Math.min(cssW / VIEW_W, cssH / VIEW_H);
         viewScale = Math.min(sharp || 2, cssScale * (window.devicePixelRatio || 1));
-        hudY = portrait || cssW < 640 ? 56 / cssScale : 0;
+        hudY = Math.max(0, 28 / cssScale - 29);
+        narrow = portrait || cssW < 640;
+        const unit = cssScale.toFixed(3);
+        if (unit !== hudUnit) {
+          hudUnit = unit;
+          gameScreen.style.setProperty('--u', unit);
+        }
         const w = Math.round(VIEW_W * viewScale);
         const h = Math.round(VIEW_H * viewScale);
         if (canvas.width !== w || canvas.height !== h) {
@@ -2453,7 +2630,7 @@
         toggleChat(false);
       });
       addEventListener('keydown', e => {
-        if (e.key === 'Enter' && netMode && !inMenu && e.target === document.body) {
+        if (e.key === 'Enter' && netMode && !inMenu && !menuOpen && e.target === document.body) {
           e.preventDefault();
           toggleChat(true);
         }
@@ -2504,7 +2681,7 @@
       };
       addEventListener('keydown', e => {
         const c = /^Digit[1-6]$/.test(e.code) ? +e.code[5] - 1 : -1;
-        if (c >= 0 && !e.repeat && !isFormField(e.target)) sendShout(c);
+        if (c >= 0 && !e.repeat && !menuOpen && !isFormField(e.target)) sendShout(c);
       });
 
       function refreshStatus() {
@@ -2580,6 +2757,7 @@
 
       function showEnd() {
         if (!gameoverOverlay.classList.contains('hidden')) return;
+        toggleMenu(false);
         if (!race) tally();
         overlayTitle.textContent = race ? `¡Ganó ${nameOf(order[0])}!` : won ? '¡Lo lograron juntos!' : 'Se acabaron las vidas';
         overlayDesc.style.whiteSpace = 'pre-line';
@@ -2652,6 +2830,7 @@
         menuScreen.classList.add('hidden');
         gameScreen.classList.remove('hidden');
         hideOverlay();
+        toggleMenu(false);
         syncBanner();
         fxLv = -1; // vuelve a presentar el nivel
         refreshStatus();
@@ -2660,6 +2839,7 @@
       }
 
       function goToMenu() {
+        toggleMenu(false);
         inMenu = true;
         k = {};
         sendInput();
@@ -2674,7 +2854,7 @@
 
       const isFormField = el => !!el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName);
       addEventListener('keydown', e => {
-        if (isFormField(e.target)) return;
+        if (isFormField(e.target) || menuOpen) return;
         k[e.code] = 1;
         if (e.code.startsWith('Arrow') && !inMenu) e.preventDefault();
       });
@@ -3652,7 +3832,7 @@
               if (data.u) slot.tap = true;
               if (data.o) slot.use = true;
             } else if (data.type === 'reset') {
-              restartLevel();
+              restartLevel(peerSlots.indexOf(slot));
             } else if (data.type === 'shout' && Number.isInteger(data.c)) {
               const i = peerSlots.indexOf(slot);
               showShout(i, data.c);
@@ -3974,11 +4154,13 @@
         if (netMode) broadcast({ type: 'start', map, lv });
       };
 
-      function restartLevel() {
+      // `who`: quien lo pidió a mitad de la partida, para que los demás sepan qué pasó
+      function restartLevel(who = -1) {
         if (netMode && !isHost) {
           if (hostConn && hostConn.open) hostConn.send({ type: 'reset' });
           return;
         }
+        const tell = who >= 0 && netMode && peerSlots.length > 1 && !won && !gameOver;
         if (won) setLevel(map, race ? (lv + 1) % LEVELS.length : 0);
         won = false;
         gameOver = false;
@@ -3986,17 +4168,61 @@
         hideOverlay();
         reset();
         refreshStatus();
+        if (tell) say(`${nameOf(who)} reinició ${race ? 'la carrera' : 'el nivel'}`);
       }
 
-      btnMenu.onclick = () => {
-        goToMenu();
-        btnMenu.blur();
+      // ---- MENÚ DE LA PARTIDA ----
+      // Si no hay nadie más conectado detiene el juego; en una sala los demás siguen jugando
+      const frozen = () => menuOpen && (!netMode || soloInRoom());
+      let menuText = '';
+      function fillMenu() {
+        const text = [
+          frozen() ? 'En pausa' : 'Menú',
+          `${MAP_META[map].name} · ${race ? 'Carrera' : 'Nivel'} ${lv + 1} de ${LEVELS.length}${frozen() ? '' : '\nLa partida sigue mientras tanto'}`,
+          race ? 'Reiniciar carrera' : 'Reiniciar nivel',
+          !netMode || soloInRoom() ? `Se pierde lo avanzado en ${race ? 'esta carrera' : 'este nivel'}`
+            : isHost ? 'Se acaba la partida para todos' : 'Los demás siguen; puedes volver'
+        ];
+        if (text.join() === menuText) return;
+        menuText = text.join();
+        [pauseTitle, pauseSub, pauseResetText, pauseExitNote].forEach((el, i) => { el.textContent = text[i]; });
+      }
+      function toggleMenu(open) {
+        if (open === menuOpen || (open && (inMenu || !gameoverOverlay.classList.contains('hidden')))) return;
+        menuOpen = open;
+        pauseBox.classList.toggle('hidden', !open);
+        pauseBtn.setAttribute('aria-expanded', open);
+        k = {}; // que nadie se quede corriendo
+        if (open) {
+          sendInput();
+          openShouts(false);
+          toggleChat(false);
+          fillMenu();
+          resumeBtn.focus({ preventScroll: true });
+        } else if (document.activeElement) document.activeElement.blur();
+      }
+      pauseBtn.onclick = () => toggleMenu(true);
+      resumeBtn.onclick = () => toggleMenu(false);
+      pauseBox.onclick = e => { if (e.target === pauseBox) toggleMenu(false); };
+      pauseResetBtn.onclick = () => {
+        toggleMenu(false);
+        restartLevel(mySlotIndex);
       };
-
-      btnHudReset.onclick = () => {
-        restartLevel();
-        btnHudReset.blur();
-      };
+      pauseExitBtn.onclick = () => goToMenu();
+      const menuItems = [resumeBtn, pauseResetBtn, musicBtn, fxBtn, pauseExitBtn];
+      addEventListener('keydown', e => {
+        if (e.key === 'Escape') {
+          if (e.repeat || isFormField(e.target)) return;
+          if (shoutList.classList.contains('hidden')) toggleMenu(!menuOpen);
+          else openShouts(false);
+          return;
+        }
+        const step = menuOpen && { Tab: e.shiftKey ? -1 : 1, ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+        if (!step) return;
+        e.preventDefault();
+        const at = menuItems.indexOf(document.activeElement);
+        menuItems[at < 0 ? 0 : (at + step + menuItems.length) % menuItems.length].focus();
+      });
 
       btnOverlayReset.onclick = () => {
         restartLevel();
@@ -5178,15 +5404,18 @@
         const b = Math.max(y0, y1);
         const free = q => !crosses(x0, y0, x0 + 0.01, y0, q, 1) && !crosses(x1, y1, x1 + 0.01, y1, q, 1);
         if (!ropeWalls(l, r, t0, b, doors).some(q => crosses(x0, y0, x1, y1, q, 1) && free(q))) return [];
-        return (Math.hypot(x1 - x0, y1 - y0) < 400 && ropePath(x0, y0, x1, y1, doors, free, 420)) || ropePath(x0, y0, x1, y1, doors, free, 0) || [];
+        return shortest(x0, y0, x1, y1, (u, v, w, h) => ropeWalls(u, v, w, h, doors).filter(free), 2, 1) || [];
       }
 
-      function ropePath(x0, y0, x1, y1, doors, free, most) {
+      const shortest = (x0, y0, x1, y1, solid, off, tol) =>
+        (Math.hypot(x1 - x0, y1 - y0) < 400 && ropePath(x0, y0, x1, y1, solid, off, tol, 420)) || ropePath(x0, y0, x1, y1, solid, off, tol, 0);
+
+      function ropePath(x0, y0, x1, y1, solid, off, tol, most) {
         const near = most ? Math.sqrt(most * most - (x1 - x0) ** 2 - (y1 - y0) ** 2) / 2 + 4 : 220;
-        const walls = ropeWalls(Math.min(x0, x1) - near, Math.max(x0, x1) + near, Math.min(y0, y1) - near, Math.max(y0, y1) + near, doors).filter(free);
+        const walls = solid(Math.min(x0, x1) - near, Math.max(x0, x1) + near, Math.min(y0, y1) - near, Math.max(y0, y1) + near);
         const spots = [[x0, y0]];
         for (const [u, v, w, h] of walls) {
-          for (const c of [[u - 2, v - 2], [u + w + 2, v - 2], [u - 2, v + h + 2], [u + w + 2, v + h + 2]]) {
+          for (const c of [[u - off, v - off], [u + w + off, v - off], [u - off, v + h + off], [u + w + off, v + h + off]]) {
             if (most && Math.hypot(c[0] - x0, c[1] - y0) + Math.hypot(c[0] - x1, c[1] - y1) > most) continue;
             if (!walls.some(([q, e, z, k]) => c[0] > q && c[0] < q + z && c[1] > e && c[1] < e + k)) spots.push(c);
           }
@@ -5209,7 +5438,7 @@
             const q = spots[j][0];
             const e = spots[j][1];
             const d = far[i] + Math.hypot(q - u, e - v);
-            if (d >= far[j] || d + left[j] >= far[end] || walls.some(z => crosses(u, v, q, e, z, 1))) continue;
+            if (d >= far[j] || d + left[j] >= far[end] || walls.some(z => crosses(u, v, q, e, z, tol))) continue;
             far[j] = d;
             via[j] = i;
           }
@@ -5228,6 +5457,69 @@
       };
       // Cuánta cuerda hace falta tal como están ahora
       const ropeNeeded = () => Math.max(150, ...p.slice(1).map((b, i) => ropeSpan(p[i], b, bendsOf(p[i], b))));
+
+      // Lo mismo que rodea la cuerda, pero engordado con la mitad de su grosor y lo que sobresale
+      // el césped: si su centro no entra aquí, no se la ve montada encima de nada.
+      // `ends` son los dos jugadores; `planks`, si cuentan las tablas y los ascensores
+      function ropeSkins(x0, x1, y0, y1, ends, planks) {
+        const L = LEVELS[lv];
+        const out = [];
+        const add = (list, side, top, under) => {
+          for (const [u, v, w, h] of list) {
+            if (w <= 0 || h <= 0) continue;
+            // Quien roza un bloque no puede tener la cuerda más lejos de él que su propio cuerpo
+            for (const s of [1, 0.3]) {
+              const q = [u - side * s, v - top * s, w + side * 2 * s, h + (top + under) * s];
+              if (ends.some(([z, e]) => z > q[0] && z < q[0] + q[2] && e > q[1] && e < q[1] + q[3])) continue;
+              if (q[0] < x1 && q[0] + q[2] > x0 && q[1] < y1 && q[1] + q[3] > y0) out.push(q);
+              break;
+            }
+          }
+        };
+        add(floorSegs(), 8, 6.5, 6.5);
+        if (L.flat) {
+          add(L.b.map(([u, v, w, h = 130]) => [u, v, w, h]), 8, 6.5, 10.5);
+          add(ledges().map(([u, v, w]) => [u, v, w, 22]), 8, 6.5, 6.5);
+          add(crates.map(crateBox), 6.5, 6.5, 6.5);
+          add(L.gates.map(gateBox), 5, 5, 5);
+        }
+        if (planks) add(movers(L), 6.5, 6.5, 6.5);
+        return out;
+      }
+
+      // Por dónde se dibuja la cuerda: el camino más corto sin pisar nada
+      function ropeWay(x0, y0, x1, y1) {
+        const ends = [[x0, y0], [x1, y1]];
+        const way = planks => {
+          const solid = (u, v, w, h) => ropeSkins(u, v, w, h, ends, planks);
+          const straight = !solid(Math.min(x0, x1), Math.max(x0, x1), Math.min(y0, y1), Math.max(y0, y1)).some(q => crosses(x0, y0, x1, y1, q, 0.5));
+          const bends = straight ? [] : shortest(x0, y0, x1, y1, solid, 0, 0.5) || ropeBends(x0, y0, x1, y1, true);
+          return { path: [ends[0], ...bends, ends[1]], solid };
+        };
+        const round = way(true);
+        if (round.path.length < 3) return round;
+        // Las tablas se atraviesan saltando: si rodearlas alarga mucho la cuerda, pasa por detrás
+        const behind = way(false);
+        return pathLen(round.path) > pathLen(behind.path) + 60 ? behind : round;
+      }
+
+      // Un tramo que corta una esquina se aparta hasta rozarla
+      function offCorner(m, o, box) {
+        const [u, v, w, h] = box;
+        const inside = q => q.x > u && q.x < u + w && q.y > v && q.y < v + h;
+        if (!crosses(m.x, m.y, o.x, o.y, box, 0.5) || inside(m) || inside(o)) return;
+        const dx = o.x - m.x;
+        const dy = o.y - m.y;
+        const d = Math.hypot(dx, dy) || 1;
+        const side = (q, e) => (dx * (e - m.y) - dy * (q - m.x)) / d;
+        const mid = side(u + w / 2, v + h / 2);
+        const cut = [side(u, v), side(u + w, v), side(u, v + h), side(u + w, v + h)].filter(s => s * mid < 0);
+        if (cut.length !== 1 || Math.abs(cut[0]) > d / 2) return;
+        m.x -= dy / d * cut[0];
+        o.x -= dy / d * cut[0];
+        m.y += dx / d * cut[0];
+        o.y += dx / d * cut[0];
+      }
 
       // Reparte los nudos de la cuerda por su camino, con uno justo en cada esquina
       function layRope(q, pts) {
@@ -5254,15 +5546,12 @@
           R = [];
           return;
         }
-        const x0 = Math.min(...p.map(a => a.x)) - 250;
-        const x1 = Math.max(...p.map(a => a.x)) + 250;
-        const near = plats().concat((LEVELS[lv].gates || []).map(gateBox)).filter(([px, , pw]) => px < x1 && px + pw > x0);
         for (let i = 1; i < p.length; i++) {
           const a = p[i - 1];
           const b = p[i];
           const N = 16;
-          const land = near.filter(([px, , pw]) => px < Math.max(a.x, b.x) + 90 && px + pw > Math.min(a.x, b.x) - 90);
-          const path = [[a.x, a.y + 8], ...ropeBends(a.x, a.y + 8, b.x, b.y + 8, true), [b.x, b.y + 8]];
+          const { path, solid } = ropeWay(a.x, a.y + 8, b.x, b.y + 8);
+          const land = solid(Math.min(a.x, b.x) - 90, Math.max(a.x, b.x) + 90, Math.min(a.y, b.y) - 200, Math.max(a.y, b.y) + 200);
           const long = path.length > 2 ? Math.max(ropeLen, pathLen(path)) : ropeLen;
           if (R[i - 1] && Math.hypot(R[i - 1][0].x - a.x, R[i - 1][0].y - a.y) > 200) R[i - 1] = null;
           const q = R[i - 1] || (R[i - 1] = Array.from({ length: N + 1 }, (_, j) => {
@@ -5270,9 +5559,10 @@
             const v = a.y + 8 + (b.y - a.y) * j / N;
             return { x: u, y: v, px: u, py: v };
           }));
+          const old = q.map(o => [o.x, o.y]);
           for (const o of q) {
-            const vx = (o.x - o.px) * 0.96;
-            const vy = (o.y - o.py) * 0.96;
+            const vx = Math.max(-14, Math.min(14, (o.x - o.px) * 0.96));
+            const vy = Math.max(-14, Math.min(14, (o.y - o.py) * 0.96));
             o.px = o.x;
             o.py = o.y;
             o.x += vx;
@@ -5297,17 +5587,17 @@
             }
             if (it % 2) for (const o of q) {
               for (const [px, py, pw, ph] of land) {
-                if (o.x > px && o.x < px + pw && o.y > py - 2 && o.y < py + ph + 2) {
-                  const dt = o.y - (py - 2);
-                  const db = (py + ph + 2) - o.y;
+                if (o.x > px && o.x < px + pw && o.y > py && o.y < py + ph) {
+                  const dt = o.y - py;
+                  const db = (py + ph) - o.y;
                   const dl = o.x - px;
                   const dr = (px + pw) - o.x;
                   const mn = Math.min(dt, db, dl, dr);
                   if (mn === dt) {
-                    o.y = py - 2;
+                    o.y = py;
                     o.px += (o.x - o.px) * 0.25;
                   } else if (mn === db) {
-                    o.y = py + ph + 2;
+                    o.y = py + ph;
                   } else if (mn === dl) {
                     o.x = px;
                   } else {
@@ -5316,13 +5606,20 @@
                 }
               }
             }
+            if (it % 2) for (const box of land) for (let j = 1; j <= N; j++) offCorner(q[j - 1], q[j], box);
           }
           // Si algún tramo quedó atravesando algo, la cuerda se vuelve a tender rodeándolo
+          Object.assign(q[0], { x: a.x, y: a.y + 8 });
+          Object.assign(q[N], { x: b.x, y: b.y + 8 });
+          const through = pts => pts.some(([u, v], j) => j && land.some(w => crosses(pts[j - 1][0], pts[j - 1][1], u, v, w, 2.5)));
+          if ((path.length > 2 && pathLen(path) > long * 0.93) || through(q.map(o => [o.x, o.y]))) layRope(q, path);
+          // Si para llegar ahí cruzó algo, no se dibujan los pasos intermedios
+          q.fresh = through(q.map((o, j) => [(o.x + old[j][0]) / 2, (o.y + old[j][1]) / 2]));
+          // Y si aun así queda algo en medio, la cuerda pasa por detrás
           const xs = q.map(o => o.x);
           const ys = q.map(o => o.y);
-          const walls = ropeWalls(Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys), true);
-          if ((path.length > 2 && pathLen(path) > long * 0.93)
-            || q.some((o, j) => j && walls.some(w => crosses(q[j - 1].x, q[j - 1].y, o.x, o.y, w, 4)))) layRope(q, path);
+          q.over = ropeWalls(Math.min(...xs) - 6, Math.max(...xs) + 6, Math.min(...ys) - 6, Math.max(...ys) + 6, true).concat(movers(LEVELS[lv]))
+            .filter(w => q.some((o, j) => j && crosses(q[j - 1].x, q[j - 1].y, o.x, o.y, w, -3.5)));
         }
       }
 
@@ -7138,11 +7435,13 @@
       let ear = null;       // cómo estaba todo la última vez que se escuchó
       const lastPlayed = {};
       let musicOn = true;
+      let fxOn = true;
       let tunes = null;     // por aquí sale la música, aparte de los efectos
       let out = null;
       try {
         muted = localStorage.getItem('todos-mudo') === '1';
         musicOn = localStorage.getItem('todos-musica') !== '0';
+        fxOn = localStorage.getItem('todos-efectos') !== '0';
       } catch (err) { /* navegación privada */ }
 
       function setUpAudio(ctx) {
@@ -7268,22 +7567,21 @@
 
       // `gap`: milisegundos sin repetir el mismo sonido, para que nada retumbe
       function play(name, vol = 1, gap = 90, extra = 1) {
-        if (!audio || muted || vol < 0.05 || audio.state !== 'running') return;
+        if (!audio || muted || !fxOn || vol < 0.05 || audio.state !== 'running') return;
         const now = performance.now();
         if (now - (lastPlayed[name] || -1e9) < gap) return;
         lastPlayed[name] = now;
         SOUNDS[name](vol, extra);
       }
 
-      // El botón va pasando: todo, solo efectos y nada
-      const SOUND_MODES = [['🔇', 'Sonido quitado'], ['🔊', 'Efectos sin música'], ['🎵', 'Música y efectos']];
-      const soundMode = () => (muted ? 0 : musicOn ? 2 : 1);
-      function setSound(mode) {
-        muted = mode === 0;
-        if (mode) musicOn = mode === 2;
+      // Música y efectos se quitan por separado en el menú de la partida; en la portada, todo junto
+      function setSound(music, fx) {
+        muted = !music && !fx;
+        if (!muted) [musicOn, fxOn] = [music, fx];
         try {
           localStorage.setItem('todos-mudo', muted ? '1' : '0');
           localStorage.setItem('todos-musica', musicOn ? '1' : '0');
+          localStorage.setItem('todos-efectos', fxOn ? '1' : '0');
         } catch (err) { /* navegación privada */ }
         showSound();
         if (muted) {
@@ -7294,17 +7592,18 @@
         play('clic');
       }
       function showSound() {
-        const [icon, title] = SOUND_MODES[soundMode()];
-        for (const b of document.querySelectorAll('.mute-btn')) {
-          b.textContent = icon;
-          b.title = title;
-          b.setAttribute('aria-label', title);
-        }
+        const title = muted ? 'Poner el sonido' : 'Quitar el sonido';
+        musicBtn.setAttribute('aria-checked', musicOn && !muted);
+        fxBtn.setAttribute('aria-checked', fxOn && !muted);
+        muteBtn.textContent = muted ? '🔇' : '🔊';
+        muteBtn.title = title;
+        muteBtn.setAttribute('aria-label', title);
       }
-      for (const b of document.querySelectorAll('.mute-btn')) b.onclick = () => {
-        // Con el sonido quitado vuelve a empezar por todo
-        setSound([2, 0, 1][soundMode()]);
-        b.blur();
+      musicBtn.onclick = () => setSound(muted || !musicOn, fxOn && !muted);
+      fxBtn.onclick = () => setSound(musicOn && !muted, muted || !fxOn);
+      muteBtn.onclick = () => {
+        setSound(muted, muted);
+        muteBtn.blur();
       };
       showSound();
       for (const ev of ['pointerdown', 'pointerup', 'touchend', 'keydown']) addEventListener(ev, wakeAudio, true);
@@ -7371,7 +7670,7 @@
         if (!audio || audio.state !== 'running' || muted) return;
         const now = audio.currentTime;
         const quiet = !musicOn || inMenu || won || gameOver || waiting() || paused || backAt > 0;
-        tunes.gain.setTargetAtTime(quiet ? 0 : fail ? 0.3 : 0.8, now, 0.15);
+        tunes.gain.setTargetAtTime(quiet ? 0 : fail || menuOpen ? 0.3 : 0.8, now, 0.15);
         if (quiet) { beatAtT = 0; return; }
         const song = !race && bossFight() ? BOSS_SONG : SONGS[art() % SONGS.length];
         if (song !== songNow || beatAtT < now - 0.4) {
@@ -7748,7 +8047,8 @@
         const hearts = race ? 0 : Math.max(MAX_TRIES, lives);
         const clock = race ? '' : clockText(Math.max(0, T - startT));
         const cw = clock ? x.measureText(clock.replace(/\d/g, '0')).width + 12 : 0;
-        panel(12, lw + 28 + hearts * 22 + cw);
+        const left = lw + 28 + hearts * 22 + cw;
+        panel(12, left);
         x.fillStyle = INK;
         x.fillText(label, 26, y0 + 23);
         for (let i = 0; i < hearts; i++) heart(38 + lw + 10 + i * 22 - 8, y0 + 17, 7.5, i < lives ? '#ff4757' : '#c4cbd9');
@@ -7756,9 +8056,12 @@
         if (clock) x.fillText(clock, 26 + lw + hearts * 22 + 14, y0 + 23);
 
         // Avance: cada jugador es un punto de su color camino a la bandera
-        const w = 190;
+        const w = narrow ? 118 : 190;
         const bx = VIEW_W - w - 12;
         panel(bx, w);
+        // En pantallas estrechas el botón del menú va en el hueco entre los dos paneles
+        const mid = narrow ? `${Math.round((12 + left + bx) / 2 * cssScale)}px` : '50%';
+        if (mid !== hudMid) hudTop.style.left = hudMid = mid;
         const x0 = bx + 16;
         const x1 = bx + w - 24;
         x.lineCap = 'round';
@@ -7941,7 +8244,16 @@
         flagpole(L.goalX, L.goalY);
 
         for (const q of race || pot.sin > 0 ? [] : R.slice(0, p.length - 1)) {
+          const over = q.over && q.over.length;
+          if (over) {
+            x.save();
+            x.beginPath();
+            x.rect(camX - 50, camY - 50, VIEW_W + 100, VIEW_H + 100);
+            for (const [u, v, w, h] of q.over) { x.moveTo(u, v); x.lineTo(u, v + h); x.lineTo(u + w, v + h); x.lineTo(u + w, v); x.closePath(); }
+            x.clip();
+          }
           rope(() => q.forEach((o, j) => (j ? x.lineTo(o.x, o.y) : x.moveTo(o.x, o.y))), syncState.locked);
+          if (over) x.restore();
         }
         const mood = won ? 'win' : fail || gameOver ? 'sad' : '';
         p.forEach((a, i) => {
@@ -7966,12 +8278,13 @@
         x.restore();
 
         hud();
-        const my = Math.max(120 + hudY, VIEW_H * 0.27, 60 / cssScale + 84); // siempre por debajo de los botones
+        const my = Math.max(134 + hudY, VIEW_H * 0.27, 60 / cssScale + 84); // siempre por debajo del botón del menú
         if (race && count > 0) {
           introT = 0;
           fitText(`${MAP_META[map].name} · ${L.name}`, VIEW_W / 2, my - 58, 24);
           bigText(String(Math.ceil(count / 60)), VIEW_W / 2, my + 14, 80, '#ffc83d');
-          fitText('Toma las cajas ❓ y usa tu poder con E o ✨', VIEW_W / 2, my + 50, 16);
+          if (T - note[1] < 170) fitText(note[0], VIEW_W / 2, my + 52, 20);
+          else fitText('Toma las cajas ❓ y usa tu poder con E o ✨', VIEW_W / 2, my + 50, 16);
         } else if (fail && !gameOver) {
           bigText('¡Todos abajo!', VIEW_W / 2, my, 40);
           bigText(lives > 1 ? `Quedan ${lives} vidas` : lives === 1 ? 'Queda 1 vida' : 'Sin vidas', VIEW_W / 2, my + 34, 20, '#ffc83d');
@@ -7980,7 +8293,8 @@
           bigText(race ? MAP_META[map].name : `${MAP_META[map].name} · Nivel ${lv + 1}`, VIEW_W / 2, my - 47, 20, '#ffc83d');
           fitText(L.name || `Nivel ${lv + 1}`, VIEW_W / 2, my, 42);
           const last = resNote && res && res[0] === map && res[1] === lv - 1; // cómo les fue en el anterior
-          if (last) fitText(resNote, VIEW_W / 2, my + 32, 19);
+          if (T - note[1] < 170) fitText(note[0], VIEW_W / 2, my + 32, 19);
+          else if (last) fitText(resNote, VIEW_W / 2, my + 32, 19);
           else if (L.flat) fitText(TIPS[lv % TIPS.length], VIEW_W / 2, my + 30, 17);
           x.globalAlpha = 1;
         } else if (T - note[1] < 170 && !won && !gameOver) {
@@ -8206,7 +8520,8 @@
             camY = last.cam[1] + (camY - last.cam[1]) * q;
           }
           T -= 1 - q;
-          R.forEach(line => line.forEach(o => {
+          R.forEach(line => line.forEach((o, j) => {
+            if (line.fresh && j && j < line.length - 1) return;
             if (o.lx === undefined || Math.abs(o.x - o.lx) + Math.abs(o.y - o.ly) > 60) return;
             nodes.push([o, o.x, o.y]);
             o.x = o.lx + (o.x - o.lx) * q;
@@ -8230,7 +8545,9 @@
         const even = whole > 0 && Math.abs(rate - whole * STEP) < 1.2;
         const steps = Math.round(dt / STEP);
         if (even && steps && Math.abs(dt - steps * STEP) < 5) dt = steps * STEP;
-        acc += dt;
+        const still = frozen();
+        acc = still ? 0 : acc + dt;
+        if (menuOpen) fillMenu();
         watchSpeed(dt);
         while (acc >= STEP - 0.01) {
           if (!inMenu) {
@@ -8253,7 +8570,7 @@
         }
         stepMusic();
         if (inMenu) drawHero(now);
-        else drawBetween(even ? 1 : Math.min(1, acc / STEP));
+        else drawBetween(even || still ? 1 : Math.min(1, acc / STEP));
       }
 
       // Si el equipo no llega a dibujar fluido, se baja la nitidez hasta que llegue
